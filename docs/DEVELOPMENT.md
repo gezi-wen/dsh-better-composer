@@ -466,6 +466,8 @@ Linux 下先检查 `xdg-user-dir DOCUMENTS` 是否返回可写的绝对路径，
 
 2026-12-26 的维护补丁将 `engines.dsh` 扩为 `>=0.2.1-rc.2 <0.4.0-0 || 0.4.0-alpha.1 || 0.4.0-alpha.2`，只新增实测的 `0.4.0-alpha.2`，仍不接受该版本之后的 0.4 预发布或正式版。已核对安装版升级索引中从 `0.4.0-alpha.1` 到 `0.4.0-alpha.2` 的条目；续笔未使用本版变更的 `agentLoop.create()`、`ctx.timer`、Workspace Files、Forge、session search 或 PTC runtime，继续使用 `ctx.agents.get`、原 Web 插槽和输入框契约。在隔离真实 Web `0.4.0-alpha.2` 中验证了下一句预测、Tab 采纳与原生撤销、草稿改写建议、采用改写及撤销恢复。该维护补丁不改提示词、排序、过滤或交互逻辑。
 
+2026-12-27 的维护更新把 `engines.dsh` 放宽为 `>=0.2.1-rc.2 <0.5.0-0`：不再逐个列出 0.4 预发布版本，覆盖从 `0.2.1-rc.2` 至整个 0.4.x 系列（含预发布与正式版），仍拒绝 `0.5.0` 及以上。已核对 `0.4.0-alpha.3` 发布包的升级索引：从 alpha.2 到 alpha.3 仅有一项 TypeScript 类型声明合并入口迁移到 `@deepseek-ai/dsh-llm/types`，不改变运行时导出或消息数据；续笔为无 TypeScript `declare module` 的 JavaScript 插件，因此无需修改运行逻辑。使用 npm 发布的真实 `@deepseek-ai/dsh@0.4.0-alpha.3` 启动隔离 Web 实例并加载本干净分支：真实模型下一句预测成功显示 2 条候选，Tab 采纳并可用原生撤销恢复空草稿；草稿补全流式返回、Tab 采纳完整建议、点击撤销恢复原草稿，页面无异常。
+
 仅在 DSH 关闭时用 `dev/tools/rebuild-usage.mjs --write` 从本机日志恢复总量。工具保留原有会话与清空时间，跳过清空前的记录。轮转、旧版缺失字段以及非 DeepSeek 模型会影响估算，无法还原丢失的会话明细。默认试算不写盘。
 
 ### 提交与发布
