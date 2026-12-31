@@ -783,6 +783,15 @@
           event.preventDefault()
           event.stopPropagation()
           ghost.cycle(event.key === 'ArrowRight' ? 1 : -1)
+          return
+        }
+        // Alt+↓ / Alt+↑ cycle candidates as well, but only while a ghost with more
+        // than one candidate is on screen. IME composition and an open native menu
+        // already got their keys above, so this never steals those arrows.
+        if (nextActive && items.length > 1 && event.altKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+          event.preventDefault()
+          event.stopPropagation()
+          ghost.cycle(event.key === 'ArrowDown' ? 1 : -1)
         }
       }
       window.addEventListener('keydown', onKeyDown, true)

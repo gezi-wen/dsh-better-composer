@@ -33,7 +33,6 @@ declare function lastTextNodeOf(node: any): any
 declare function streamRoute(route: string, body: Record<string, unknown>, signal?: AbortSignal, handlers?: any): Promise<any>
 declare function callRoute(route: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<any>
 declare function fetchUsage(sessionId: string, signal?: AbortSignal): Promise<any>
-declare function fetchModels(signal?: AbortSignal): Promise<any>
 declare function fetchDiagnostics(): Promise<any>
 declare function fetchHistory(sessionId: string, signal?: AbortSignal): Promise<any>
 declare function resetUsageTotals(): Promise<any>

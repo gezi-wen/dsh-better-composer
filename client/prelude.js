@@ -3,7 +3,7 @@
     const h = React.createElement
 
     const NS = 'composer-quill'
-    const BUILD = '0.35.17'
+    const BUILD = '0.1.0'
     const CLIENT_REVISION = '@@CLIENT_REVISION@@'
     const ROUTE = '/composer-quill/predict'
     const BEACON = '/composer-quill/beacon'
@@ -121,11 +121,6 @@ const COVERED_DEBOUNCE_MS = 1200
     const DEDUPE_MS = 900
 
     const zh = {
-      'notice.title': '续笔 Next 新仓库已公开',
-      'notice.body': '新版仍在开发，功能尚不完善，只在空输入框预测下一句。需要补写、改写、多候选或手动请求，请继续使用旧版。',
-      'notice.cost': '新版默认自动预测，打开历史也可能计费。切换前请先停用旧版。',
-      'notice.link': '查看新仓库',
-      'notice.close': '继续使用旧版',
       'activity.title': '建议表现',
       'activity.open': '查看统计',
       'activity.close': '收起',
@@ -169,10 +164,10 @@ const COVERED_DEBOUNCE_MS = 1200
       'hint.undo': '撤销',
       'hint.retry': '重试',
       'hint.history': '按 {key} 补全（历史）',
-      'hint.position': '第 {index}/{total} 条，←/→ 切换',
+      'hint.position': '第 {index}/{total} 条，←/→ 或 Alt+↓/↑ 切换',
       'status.prefix': '建议：',
-      'nav': 'Quill',
-      'settings.title': 'Quill — 输入框补全',
+      'nav': '更好的输入框',
+      'settings.title': '更好的输入框 — 输入框补全',
       'settings.section.capability': '建议',
       'settings.section.behaviour': '触发与语言',
       'settings.section.pace': '等待时间',
@@ -183,19 +178,6 @@ const COVERED_DEBOUNCE_MS = 1200
       'settings.diagnostics.copy': '复制诊断信息',
       'settings.diagnostics.copied': '已复制',
       'settings.diagnostics.manual': '可手动复制下方信息',
-  'settings.section.model': '模型',
-  'settings.model': '插件使用模型',
-  'settings.model.follow': '跟随当前会话',
-  'settings.model.loading': '读取中…',
-  'settings.model.saved': '已保存：{model}',
-  'settings.model.failed': '模型列表加载失败，仍使用已保存的设置。',
-  'settings.model.empty': '暂无可选模型，仍使用已保存的设置。',
-  'settings.reasoning': '思考强度',
-  'settings.reasoning.off': '关闭（最快）',
-  'settings.reasoning.low': '低',
-  'settings.reasoning.high': '高',
-  'settings.reasoning.max': '最高',
-  'settings.reasoning.hint': '更高的思考强度可能更准，同时也会更慢、更贵',
   'settings.ignoreLimit': '忽略次数',
   'settings.ignoreLimit.off': '关闭',
   'settings.ignoreLimit.one': '1 次',
@@ -255,11 +237,6 @@ const COVERED_DEBOUNCE_MS = 1200
       'usage.line': '{calls} 次 · {input} 入 · {output} 出 · {cost}',
     }
     const en = {
-      'notice.title': 'Quill Next is public',
-      'notice.body': 'Next is still in development. It suggests one follow-up in an empty composer. Keep Quill for partial drafts, rewrites, multiple suggestions or manual requests.',
-      'notice.cost': 'Next predicts automatically by default. Opening history may cost extra. Disable Quill before switching.',
-      'notice.link': 'View repository',
-      'notice.close': 'Keep using Quill',
       'activity.title': 'Suggestion activity',
       'activity.open': 'View stats',
       'activity.close': 'Collapse',
@@ -303,10 +280,10 @@ const COVERED_DEBOUNCE_MS = 1200
       'hint.undo': 'Undo',
       'hint.retry': 'Retry',
       'hint.history': 'Press {key} to complete from history',
-      'hint.position': 'Suggestion {index}/{total}, ←/→ to switch',
+      'hint.position': 'Suggestion {index}/{total}, ←/→ or Alt+↓/↑ to switch',
       'status.prefix': 'Completion: ',
-      'nav': 'Quill',
-      'settings.title': 'Quill — composer completion',
+      'nav': 'Better Composer',
+      'settings.title': 'Better Composer — composer completion',
       'settings.section.capability': 'Suggestions',
       'settings.section.behaviour': 'Triggers and language',
       'settings.section.pace': 'Timing',
@@ -317,19 +294,6 @@ const COVERED_DEBOUNCE_MS = 1200
       'settings.diagnostics.copy': 'Copy diagnostics',
       'settings.diagnostics.copied': 'Copied',
       'settings.diagnostics.manual': 'Copy the details below',
-  'settings.section.model': 'Model',
-  'settings.model': 'Model used by the plugin',
-  'settings.model.follow': 'Follow the current session',
-  'settings.model.loading': 'Loading…',
-  'settings.model.saved': 'Saved: {model}',
-  'settings.model.failed': 'Could not load the model list; your saved setting is still in use.',
-  'settings.model.empty': 'No models available; your saved setting is still in use.',
-  'settings.reasoning': 'Thinking',
-  'settings.reasoning.off': 'Off (fastest)',
-  'settings.reasoning.low': 'Low',
-  'settings.reasoning.high': 'High',
-  'settings.reasoning.max': 'Max',
-  'settings.reasoning.hint': 'Higher thinking may be more accurate, and is also slower and dearer',
   'settings.ignoreLimit': 'Ignore limit',
   'settings.ignoreLimit.off': 'Off',
   'settings.ignoreLimit.one': '1 ignore',
@@ -709,8 +673,6 @@ const COVERED_DEBOUNCE_MS = 1200
           locale: browserLocale(),
           language: currentConfig().language,
           epoch: syncEpoch(payload.sessionId),
-          model: currentConfig().modelRoute,
-          reasoning: currentConfig().reasoning,
         }),
         signal,
         credentials: 'same-origin',
@@ -788,19 +750,6 @@ const COVERED_DEBOUNCE_MS = 1200
       return response.ok ? (await response.json())?.diagnostics ?? null : null
     }
 
-    /** Which providers and models this installation can reach (no model call). */
-    async function fetchModels(signal) {
-      const body = await callRoute('/composer-quill/models', {}, signal)
-      const providers = Array.isArray(body?.providers) ? body.providers : []
-      return providers
-        .filter((provider) => typeof provider?.id === 'string' && Array.isArray(provider.models))
-        .map((provider) => ({
-          id: provider.id,
-          name: typeof provider.name === 'string' ? provider.name : provider.id,
-          models: provider.models.filter((model) => typeof model?.id === 'string'),
-        }))
-    }
-
     /** Zero the lifetime totals. */
     async function resetUsageTotals(signal) {
       const body = await callRoute('/composer-quill/usage', { reset: true }, signal)
@@ -818,7 +767,7 @@ const COVERED_DEBOUNCE_MS = 1200
       const response = await fetch(path, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ ...payload, model: currentConfig().modelRoute, reasoning: currentConfig().reasoning, locale: browserLocale(), language: payload.draft === '' ? currentConfig().language : 'auto' }),
+        body: JSON.stringify({ ...payload, locale: browserLocale(), language: payload.draft === '' ? currentConfig().language : 'auto' }),
         signal,
         credentials: 'same-origin',
       })

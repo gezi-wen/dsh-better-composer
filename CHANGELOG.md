@@ -1,3 +1,12 @@
+### 0.1.0
+
+- 首个版本：fork 自 [yugyq/dsh-composer-quill](https://github.com/yugyq/dsh-composer-quill) `0.35.17`（MIT），项目更名为 **更好的输入框 / Better Composer**，npm 包名 `dsh-better-composer`。保留原项目的半句补写、整段改写、下一条消息预测、历史补齐、用量统计与诊断能力。
+- 模型选择改由 DSH 官方辅助模型任务卡负责：任务卡由 DSH 渲染在「插件 → 更好的输入框 → 设置」页的「模型」区，标签「更好的输入框 / Better Composer」，默认跟随「设置 → 模型」里的共享辅助模型，也可切换为跟随主对话模型或固定路由；思考强度默认最低档。插件自己的「插件使用模型」（Model used by the plugin）与「思考强度」（Thinking）两个设置已移除。
+- 并入 [Stijnus/dsh-composer-predictions](https://github.com/Stijnus/dsh-composer-predictions)（MIT）的三点做法：支持 `Alt+↓` / `Alt+↑` 切换下一条消息候选（保留 `←` / `→`）；最近的工具调用与结果进入 prompt 上下文；立即请求沿用本插件可重绑的快捷键（默认仍是 `Ctrl+Shift+Space`，可绑成 `Ctrl+Alt+Enter`）。
+- 移除「Quill Next 已公开」的公告与迁移提示。
+- 许可与归属：保留原作者 yugyq 的 MIT 版权声明，追加本项目版权行；上游与并入来源见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+- 兼容范围：DSH `>=0.4.0-rc.1 <0.5.0-0`；Node.js `>=20`。
+
 ### 0.35.17
 
 [续笔 Next 的新仓库](https://github.com/yugyq/dsh-composer-quill-next)已公开。新版仍在开发，功能尚不完善。它仅在输入框为空时预测下一条消息，每次给出一条建议，Tab 或 → 采纳到草稿，不自动发送。需要半句补写、整段改写、历史补齐、多候选切换或仅手动请求时，请继续使用旧版。

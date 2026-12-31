@@ -1,3 +1,7 @@
 - insert:
-    - id: composer-quill
-      name: 'dsh-composer-quill'
+    - id: better-composer
+      name: 'dsh-better-composer'
+    # Auxiliary-model preference row for the task declared by the host plugin.
+    # The official settings card renders the model / reasoning dropdowns.
+    - id: auxiliary-model-better-composer
+      name: '@deepseek-ai/dsh-auxiliary-model/slot'

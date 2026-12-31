@@ -24,7 +24,7 @@
 - `host/cache.js` 管理缓存键、过期、淘汰及磁盘读写。
 - `host/requests.js` 管理共享调用和等待者。补写使用 `runCompose`，下一句使用 `runNext`。
 - `host/stream.js` 处理 SSE 分帧、改写标记和缓存回放。
-- `POST /composer-quill/usage` 与 `POST /composer-quill/models` 分别提供用量和模型列表。
+- `POST /composer-quill/usage` 与 `POST /composer-quill/models` 分别提供用量和模型列表（后者为兼容保留，模型选择已改由官方辅助模型任务卡负责）。
 
 **浏览器侧（`client.js`，由 `__ModuleLoader__` 注入）**
 
@@ -138,12 +138,12 @@
 | --- | --- | --- | --- | --- |
 | 宿主内存 | `cache: Map` | `会话\|模式\|草稿窗口 SHA-256\|转录指纹\|provider/model\|语言\|epoch\|effort\|附件指纹\|构建版本` | 120s（否定 10s） | 超过 64 条淘汰最近最少使用的条目 |
 | 宿主磁盘 | `<profile>/composer-quill-cache.json` | 同上 | 同上 | 启动时加载（>4MB 不加载，非有限时间戳丢弃）；异步写最近 64 条 |
-| 浏览器 | `localStorage['dsh.composer-quill.suggestions']` | `会话\|模式\|草稿哈希\|epoch\|模型/语言/强度\|附件指纹` | 建议 24 小时，无建议 10 秒 | 回合结束清空该会话全部条目；上限 60 条 |
+| 浏览器 | `localStorage['dsh.composer-quill.suggestions']` | `会话\|模式\|草稿哈希\|epoch\|语言\|附件指纹` | 建议 24 小时，无建议 10 秒 | 回合结束清空该会话全部条目；上限 60 条 |
 
 设计要点：
 
 - 宿主对脱敏前的草稿窗口按 UTF-16LE 计算摘要，避免两个不同的值被同一脱敏标记合并。追加建议只存后缀，回放时拼回当前草稿。整段改写、下一句和浏览器端建议缓存仍可能包含正文。
-- **缓存键必须包含模型路由**：切换模型不产生会话事件，否则会复用旧模型的答案。
+- **宿主缓存键必须包含模型路由**：切换模型不产生会话事件，否则会复用旧模型的答案。浏览器层按语言与会话隔离（不再保存模型/强度）：换任务卡模型后同一会话 24 小时内仍可能回放旧的本地条目，是已知限制。
 - **回合结束必须清浏览器缓存**：transcript 变了，旧「下一句」立刻失去意义（宿主侧靠转录指纹 + 浏览器 epoch 自然失效）。
 - **命中即回放，不重新生成**：SSE 的缓存命中会一次性补发 `start + delta + done{cached:true}`。
 

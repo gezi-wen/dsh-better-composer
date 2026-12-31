@@ -1,9 +1,9 @@
 /**
- * dsh-composer-quill — Client half.
+ * dsh-better-composer — Client half (fork of dsh-composer-quill).
  *
  * Two capabilities, one entry each, both optional (Settings → General toggle):
  *  1. next message — after a turn settles, up to three likely next messages are
- *     painted as inline ghost text in the empty composer; Tab inserts one, ←/→ cycle;
+ *     painted as inline ghost text in the empty composer; Tab inserts one, ←/→ or Alt+↓/↑ cycle;
  *  2. compose — while typing, a pause asks for ONE message that both finishes the
  *     draft and tidies it (typos, punctuation, structure). Tab takes it: the
  *     missing tail is inserted when the rewrite merely extends the draft, and the
@@ -22,15 +22,15 @@
  * rects, so a silent failure leaves a trace in the Host's composer-quill.log.
  */
 window.__ModuleLoader__.load({
-  id: 'dsh-composer-quill',
+  id: 'dsh-better-composer',
   factory(require) {
 // --- prelude.js — concatenated into client.js by dev/tools/build-client.mjs ---
     const React = require('react')
     const h = React.createElement
 
     const NS = 'composer-quill'
-    const BUILD = '0.35.17'
-    const CLIENT_REVISION = 'e40a3f15d668'
+    const BUILD = '0.1.0'
+    const CLIENT_REVISION = '03537482ea5e'
     const ROUTE = '/composer-quill/predict'
     const BEACON = '/composer-quill/beacon'
     /** The browser's own language, used when the Host has no style profile. */
@@ -147,11 +147,6 @@ const COVERED_DEBOUNCE_MS = 1200
     const DEDUPE_MS = 900
 
     const zh = {
-      'notice.title': '续笔 Next 新仓库已公开',
-      'notice.body': '新版仍在开发，功能尚不完善，只在空输入框预测下一句。需要补写、改写、多候选或手动请求，请继续使用旧版。',
-      'notice.cost': '新版默认自动预测，打开历史也可能计费。切换前请先停用旧版。',
-      'notice.link': '查看新仓库',
-      'notice.close': '继续使用旧版',
       'activity.title': '建议表现',
       'activity.open': '查看统计',
       'activity.close': '收起',
@@ -195,10 +190,10 @@ const COVERED_DEBOUNCE_MS = 1200
       'hint.undo': '撤销',
       'hint.retry': '重试',
       'hint.history': '按 {key} 补全（历史）',
-      'hint.position': '第 {index}/{total} 条，←/→ 切换',
+      'hint.position': '第 {index}/{total} 条，←/→ 或 Alt+↓/↑ 切换',
       'status.prefix': '建议：',
-      'nav': 'Quill',
-      'settings.title': 'Quill — 输入框补全',
+      'nav': '更好的输入框',
+      'settings.title': '更好的输入框 — 输入框补全',
       'settings.section.capability': '建议',
       'settings.section.behaviour': '触发与语言',
       'settings.section.pace': '等待时间',
@@ -209,19 +204,6 @@ const COVERED_DEBOUNCE_MS = 1200
       'settings.diagnostics.copy': '复制诊断信息',
       'settings.diagnostics.copied': '已复制',
       'settings.diagnostics.manual': '可手动复制下方信息',
-  'settings.section.model': '模型',
-  'settings.model': '插件使用模型',
-  'settings.model.follow': '跟随当前会话',
-  'settings.model.loading': '读取中…',
-  'settings.model.saved': '已保存：{model}',
-  'settings.model.failed': '模型列表加载失败，仍使用已保存的设置。',
-  'settings.model.empty': '暂无可选模型，仍使用已保存的设置。',
-  'settings.reasoning': '思考强度',
-  'settings.reasoning.off': '关闭（最快）',
-  'settings.reasoning.low': '低',
-  'settings.reasoning.high': '高',
-  'settings.reasoning.max': '最高',
-  'settings.reasoning.hint': '更高的思考强度可能更准，同时也会更慢、更贵',
   'settings.ignoreLimit': '忽略次数',
   'settings.ignoreLimit.off': '关闭',
   'settings.ignoreLimit.one': '1 次',
@@ -281,11 +263,6 @@ const COVERED_DEBOUNCE_MS = 1200
       'usage.line': '{calls} 次 · {input} 入 · {output} 出 · {cost}',
     }
     const en = {
-      'notice.title': 'Quill Next is public',
-      'notice.body': 'Next is still in development. It suggests one follow-up in an empty composer. Keep Quill for partial drafts, rewrites, multiple suggestions or manual requests.',
-      'notice.cost': 'Next predicts automatically by default. Opening history may cost extra. Disable Quill before switching.',
-      'notice.link': 'View repository',
-      'notice.close': 'Keep using Quill',
       'activity.title': 'Suggestion activity',
       'activity.open': 'View stats',
       'activity.close': 'Collapse',
@@ -329,10 +306,10 @@ const COVERED_DEBOUNCE_MS = 1200
       'hint.undo': 'Undo',
       'hint.retry': 'Retry',
       'hint.history': 'Press {key} to complete from history',
-      'hint.position': 'Suggestion {index}/{total}, ←/→ to switch',
+      'hint.position': 'Suggestion {index}/{total}, ←/→ or Alt+↓/↑ to switch',
       'status.prefix': 'Completion: ',
-      'nav': 'Quill',
-      'settings.title': 'Quill — composer completion',
+      'nav': 'Better Composer',
+      'settings.title': 'Better Composer — composer completion',
       'settings.section.capability': 'Suggestions',
       'settings.section.behaviour': 'Triggers and language',
       'settings.section.pace': 'Timing',
@@ -343,19 +320,6 @@ const COVERED_DEBOUNCE_MS = 1200
       'settings.diagnostics.copy': 'Copy diagnostics',
       'settings.diagnostics.copied': 'Copied',
       'settings.diagnostics.manual': 'Copy the details below',
-  'settings.section.model': 'Model',
-  'settings.model': 'Model used by the plugin',
-  'settings.model.follow': 'Follow the current session',
-  'settings.model.loading': 'Loading…',
-  'settings.model.saved': 'Saved: {model}',
-  'settings.model.failed': 'Could not load the model list; your saved setting is still in use.',
-  'settings.model.empty': 'No models available; your saved setting is still in use.',
-  'settings.reasoning': 'Thinking',
-  'settings.reasoning.off': 'Off (fastest)',
-  'settings.reasoning.low': 'Low',
-  'settings.reasoning.high': 'High',
-  'settings.reasoning.max': 'Max',
-  'settings.reasoning.hint': 'Higher thinking may be more accurate, and is also slower and dearer',
   'settings.ignoreLimit': 'Ignore limit',
   'settings.ignoreLimit.off': 'Off',
   'settings.ignoreLimit.one': '1 ignore',
@@ -735,8 +699,6 @@ const COVERED_DEBOUNCE_MS = 1200
           locale: browserLocale(),
           language: currentConfig().language,
           epoch: syncEpoch(payload.sessionId),
-          model: currentConfig().modelRoute,
-          reasoning: currentConfig().reasoning,
         }),
         signal,
         credentials: 'same-origin',
@@ -814,19 +776,6 @@ const COVERED_DEBOUNCE_MS = 1200
       return response.ok ? (await response.json())?.diagnostics ?? null : null
     }
 
-    /** Which providers and models this installation can reach (no model call). */
-    async function fetchModels(signal) {
-      const body = await callRoute('/composer-quill/models', {}, signal)
-      const providers = Array.isArray(body?.providers) ? body.providers : []
-      return providers
-        .filter((provider) => typeof provider?.id === 'string' && Array.isArray(provider.models))
-        .map((provider) => ({
-          id: provider.id,
-          name: typeof provider.name === 'string' ? provider.name : provider.id,
-          models: provider.models.filter((model) => typeof model?.id === 'string'),
-        }))
-    }
-
     /** Zero the lifetime totals. */
     async function resetUsageTotals(signal) {
       const body = await callRoute('/composer-quill/usage', { reset: true }, signal)
@@ -844,7 +793,7 @@ const COVERED_DEBOUNCE_MS = 1200
       const response = await fetch(path, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ ...payload, model: currentConfig().modelRoute, reasoning: currentConfig().reasoning, locale: browserLocale(), language: payload.draft === '' ? currentConfig().language : 'auto' }),
+        body: JSON.stringify({ ...payload, locale: browserLocale(), language: payload.draft === '' ? currentConfig().language : 'auto' }),
         signal,
         credentials: 'same-origin',
       })
@@ -1876,8 +1825,6 @@ const COVERED_DEBOUNCE_MS = 1200
       language: 'auto',  // 'auto' (follow the system) | 'zh' | 'en'
       debounceMs: COMPOSE_DEBOUNCE_MS,
       timeoutMs: 20000,
-      modelRoute: null,   // { provider, model } or null: follow the session
-      reasoning: 'off',   // 'off' | 'low' | 'high' | 'max'
       // Whole-draft rewrites pause after this many ignored suggestions in a row.
       // 0 (off) | 1 (measured default) | 2.
       ignoreLimit: 1,
@@ -1906,8 +1853,6 @@ const COVERED_DEBOUNCE_MS = 1200
       language: source.language === 'zh' || source.language === 'en' ? source.language : 'auto',
         debounceMs: clamp(source.debounceMs, 80, 2000, DEFAULT_CONFIG.debounceMs),
         timeoutMs: clamp(source.timeoutMs, 3000, 60000, DEFAULT_CONFIG.timeoutMs),
-        modelRoute: normalizeModelRoute(source.modelRoute),
-        reasoning: normalizeReasoning(source.reasoning),
         ignoreLimit: normalizeIgnoreLimit(source),
         capture: source.capture === true,
         keys: normalizeKeys(source.keys),
@@ -1939,23 +1884,6 @@ const COVERED_DEBOUNCE_MS = 1200
         return chord !== null && isSafeHotkey(chord) ? chord : DEFAULT_KEYS[field]
       }
       return { accept: pick('accept'), dismiss: pick('dismiss'), manual: pick('manual') }
-    }
-
-    /**
-     * A stored model route, or null to follow the session. Anything malformed is
-     * dropped rather than repaired: a bad value must not break completion.
-     */
-    function normalizeModelRoute(value) {
-      if (value === null || typeof value !== 'object') return null
-      const provider = typeof value.provider === 'string' ? value.provider.trim() : ''
-      const model = typeof value.model === 'string' ? value.model.trim() : ''
-      return provider !== '' && model !== '' ? { provider, model } : null
-    }
-
-    /** A thinking intensity this plugin can ask for; anything else means off. */
-    function normalizeReasoning(value) {
-      const effort = typeof value === 'string' ? value.trim().toLowerCase() : ''
-      return ['off', 'low', 'high', 'max'].includes(effort) ? effort : 'off'
     }
 
     /** The configuration in force right now (storage is the source of truth). */
@@ -2070,14 +1998,12 @@ const COVERED_DEBOUNCE_MS = 1200
      */
     /**
      * Everything outside the conversation that changes what a suggestion means.
-     * The Host already keys its own cache on the route, the language and the
-     * thinking effort; the browser-side store did not, so after switching model a
-     * 24-hour-old answer kept being replayed as if the new model had said it.
+     * Model and thinking effort are no longer plugin settings — the Host resolves
+     * the route from the DSH task itself — so language is the only browser-side
+     * scope left.
      */
     function configScope(config = currentConfig()) {
-      const route = config.modelRoute
-      const model = route === null || route === undefined ? 'follow' : `${route.provider}/${route.model}`
-      return `${model}|${config.language}|${config.reasoning}`
+      return `${config.language}`
     }
 
     /**
@@ -4195,6 +4121,15 @@ const COVERED_DEBOUNCE_MS = 1200
           event.preventDefault()
           event.stopPropagation()
           ghost.cycle(event.key === 'ArrowRight' ? 1 : -1)
+          return
+        }
+        // Alt+↓ / Alt+↑ cycle candidates as well, but only while a ghost with more
+        // than one candidate is on screen. IME composition and an open native menu
+        // already got their keys above, so this never steals those arrows.
+        if (nextActive && items.length > 1 && event.altKey && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+          event.preventDefault()
+          event.stopPropagation()
+          ghost.cycle(event.key === 'ArrowDown' ? 1 : -1)
         }
       }
       window.addEventListener('keydown', onKeyDown, true)
@@ -4825,55 +4760,8 @@ const COVERED_DEBOUNCE_MS = 1200
       [data-composer-quill-joined] { border-top-left-radius: 0 !important; border-top-right-radius: 0 !important; }
     `
 
-    // A passive notice must never steal focus or interrupt a draft.
-    function showNextNotice(t) {
-      const key = 'dsh.composer-quill.notice.next-v1'
-      if (document.visibilityState !== 'visible' || !document.body) return
-      try {
-        if (window.localStorage.getItem(key)) return
-        window.localStorage.setItem(key, '1')
-      } catch {
-        return
-      }
-      const card = document.createElement('aside')
-      card.dataset.quillNotice = 'next-v1'
-      card.setAttribute('aria-label', t('notice.title'))
-      card.style.cssText = 'position:fixed;top:56px;right:16px;z-index:999;width:min(360px,calc(100vw - 32px));box-sizing:border-box;max-height:65vh;overflow:auto;background:Canvas;color:CanvasText;color-scheme:light dark;border:1px solid #8886;border-radius:14px;padding:16px;box-shadow:0 6px 24px #0002;font:14px/1.55 system-ui'
-      const add = (tag, label) => {
-        const el = document.createElement(tag)
-        el.textContent = t(label)
-        card.append(el)
-        return el
-      }
-      add('strong', 'notice.title')
-      add('p', 'notice.body').style.margin = '8px 0'
-      add('p', 'notice.cost').style.margin = '0 0 12px'
-      const link = add('a', 'notice.link')
-      link.href = 'https://github.com/yugyq/dsh-composer-quill-next'
-      link.target = '_blank'
-      link.rel = 'noopener noreferrer'
-      link.style.cssText = 'color:LinkText;text-decoration:underline;margin-right:16px'
-      const close = add('button', 'notice.close')
-      close.type = 'button'
-      close.style.cssText = 'cursor:pointer;color:white;background:#10665d;padding:6px 12px;border-radius:8px'
-      const dismiss = () => card.remove()
-      close.onclick = dismiss
-      link.onclick = () => window.setTimeout(dismiss, 0)
-      document.body.append(card)
-      return dismiss
-    }
-
     function GhostDock(props) {
       const { session, input, inputActions, t, attachments, menus } = props
-      React.useEffect(() => {
-        if (typeof document === 'undefined' || !document.body || typeof window.setTimeout !== 'function') return
-        let dismiss
-        const timer = window.setTimeout(() => { dismiss = showNextNotice(t) }, 900)
-        return () => {
-          window.clearTimeout(timer)
-          dismiss?.()
-        }
-      }, [])
       const [ghost] = React.useState(() => props.ghost ?? createGhostStore())
       const config = props.config ?? defaultConfig()
       const settings = React.useSyncExternalStore(config.subscribe, config.getSnapshot)
@@ -5917,93 +5805,6 @@ const COVERED_DEBOUNCE_MS = 1200
         }, t('usage.resetHint'))))
     }
 
-    /**
-     * Settings → Quill → 模型. The list comes from the Host, so it only offers routes
-     * this installation can actually reach. Selecting nothing keeps the old
-     * behaviour: suggestions use whatever the session uses.
-     */
-    function ModelPicker(props) {
-      const { t } = props
-      const config = props.config ?? defaultConfig()
-      // GhostSettingsRow defines these inside its own body; this component renders
-      // before it, so it carries its own copies rather than reaching across.
-      const hintStyle = { color: 'var(--dsw-alias-label-tertiary, #8a8f98)', fontSize: '11px', lineHeight: '16px' }
-      const fieldStyle = {
-        background: 'var(--dsw-alias-bg-overlay)',
-        color: 'var(--dsw-alias-label-primary)',
-        border: '1px solid var(--dsw-alias-border-l2)',
-        borderRadius: '6px',
-        height: '28px',
-        padding: '0 8px',
-        boxSizing: 'border-box',
-        fontSize: '12px',
-        lineHeight: '18px',
-      }
-      const [providers, setProviders] = React.useState(null)
-      const [failed, setFailed] = React.useState(false)
-      const [value, setValue] = React.useState(() => currentConfig().modelRoute)
-
-      React.useEffect(() => {
-        const controller = new AbortController()
-        fetchModels(controller.signal)
-          .then((list) => setProviders(list))
-          .catch(() => setFailed(true))
-        return () => controller.abort()
-      }, [])
-
-      const key = value === null ? '' : `${value.provider}::${value.model}`
-      let savedListed = value === null
-      const options = [h('option', { key: '', value: '' }, t('settings.model.follow'))]
-      for (const provider of providers ?? []) {
-        for (const model of provider.models) {
-          if (savedListed === false && provider.id === value.provider && model.id === value.model) savedListed = true
-          options.push(h('option', {
-            key: `${provider.id}::${model.id}`,
-            value: `${provider.id}::${model.id}`,
-          }, `${provider.name}${t('glue.dot')}${model.name}`))
-        }
-      }
-      // A failed or filtered model lookup omits the saved option from the returned
-      // list. Keep showing that saved route so the disabled select does not pretend
-      // Quill fell back to following the session.
-      if (value !== null && !savedListed) {
-        options.push(h('option', { key: `saved:${key}`, value: key },
-          t('settings.model.saved').replace('{model}', `${value.provider}${t('glue.dot')}${value.model}`)))
-      }
-
-      const hint = failed
-        ? t('settings.model.failed')
-        : providers === null
-          ? t('settings.model.loading')
-          : providers.length === 0
-            ? t('settings.model.empty')
-            : ''
-      const disabled = providers === null || (providers.length === 0 && !failed)
-
-      return h('div', { style: { display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '2px', width: '100%' } },
-        h('select', {
-          'data-composer-quill': 'settings-model',
-          'aria-label': t('settings.model'),
-          value: key,
-          disabled,
-          onChange: (event) => {
-            const next = event.target.value
-            if (next === '') {
-              setValue(null)
-              config.set({ modelRoute: null })
-              return
-            }
-            const [provider, model] = next.split('::')
-            const route = normalizeModelRoute({ provider, model })
-            setValue(route)
-            config.set({ modelRoute: route })
-          },
-          style: { ...fieldStyle, width: '100%' },
-        }, options),
-        hint === '' ? null : h('div', { style: { ...hintStyle, width: '100%', textAlign: 'left' } }, hint),
-      )
-    }
-
     const KEY_FIELDS = ['accept', 'dismiss', 'manual']
 
     /**
@@ -6208,8 +6009,8 @@ const COVERED_DEBOUNCE_MS = 1200
           ? host.clientBundle : 'unknown'
         const text = [
           `DSH: ${validVersion(host?.dshVersion)}`,
-          `Quill client: ${BUILD} (${CLIENT_REVISION})`,
-          `Quill host: ${validVersion(host?.hostVersion)}`,
+          `Better Composer client: ${BUILD} (${CLIENT_REVISION})`,
+          `Better Composer host: ${validVersion(host?.hostVersion)}`,
           `Install source: ${source}`,
           `Load: settings mounted, host ${host ? 'reachable' : 'unavailable'}, client bundle ${bundle}`,
         ].join('\n')
@@ -6380,21 +6181,6 @@ const COVERED_DEBOUNCE_MS = 1200
             h('option', { value: 'auto' }, t('settings.language.autoWith').replace('{locale}', browserLocale() || 'zh')),
             h('option', { value: 'zh' }, '中文'),
             h('option', { value: 'en' }, 'English')))),
-
-          section(t('settings.section.model'),
-          row(t('settings.model'), h(ModelPicker, { t, config })),
-          row(t('settings.reasoning'), h('select', {
-            'data-composer-quill': 'settings-reasoning',
-            'aria-label': t('settings.reasoning'),
-            value: settings.reasoning,
-            onChange: (event) => config.set({ reasoning: event.target.value }),
-            style: fieldStyle,
-          },
-            h('option', { value: 'off' }, t('settings.reasoning.off')),
-            h('option', { value: 'low' }, t('settings.reasoning.low')),
-            h('option', { value: 'high' }, t('settings.reasoning.high')),
-            h('option', { value: 'max' }, t('settings.reasoning.max'))),
-            t('settings.reasoning.hint'))),
 
           section(t('settings.section.pace'),
           row(t('settings.debounce'), numberField(

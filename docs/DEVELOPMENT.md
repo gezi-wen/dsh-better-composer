@@ -124,7 +124,7 @@ npm run test:log -- 1             # 汇总最近 1 小时的诊断日志
 PROTOCOL 的退避阶梯、client 片段数，以及 `docs/*.md` 里的链接是否还能解析；还会核对**接口**：
 文档里出现的每个 `npm run x` 必须真的是脚本、写在某条探针命令后面的每个 `--flag` 必须真被那个脚本解析、
 `config.set({ key })` 的 key 必须在 `DEFAULT_CONFIG` 里（拼错就是静默无效）、每个配置项都必须在设置面板里有控件。
-任一处与代码不符就判失败。409 条用例分二十余组（`npm test -- --list` 是权威清单，这里只列新增/关键的）：
+任一处与代码不符就判失败。410 条用例分二十余组（`npm test -- --list` 是权威清单，这里只列新增/关键的）：
 
 - **host: pure helpers** — 解析器、`transcriptOf`、`sessionDigest`、语言闸、输入清洗、缓存开关
 - **host: compose prompt / one question for both transports** — `composePlan()` 的判定；同一个草稿走 SSE 与走 JSON 时系统提示词、用户提示词、`maxTokens`、`reasoningEffort` 必须逐字相同；JSON 重试并入正在跑的流
@@ -277,8 +277,8 @@ DSH_SCENARIO_LIMIT=14 python dev/verify/verify_daily.py
 
 | 事件 | 含义 |
 | --- | --- |
-| `request` | 客户端要什么（`pinnedModel`/`pinnedReasoning`，跟随会话时为空；`attachments` 与 `attachmentKinds` 是输入框里带的附件数与种类，`attachmentTotal` 是输入框里一共有几个（超过上限时比 `attachments` 大），只有描述没有字节） |
-| `route-effective` | 实际跑的模型与强度，在解析处记录 |
+| `request` | 客户端要什么（`attachments` 与 `attachmentKinds` 是输入框里带的附件数与种类，`attachmentTotal` 是输入框里一共有几个（超过上限时比 `attachments` 大），只有描述没有字节） |
+| `route-effective` | 实际跑的模型与强度（来自辅助模型任务卡解析的路由），在解析处记录 |
 | `stream` / `stream-end` | 一条流式响应的开始 / 唯一终态行（`build`，`status`: `painted` `silent` `cached` `unchanged` `cancelled` `error`，含 `sessionId` `path` `provider` `model` `effort` `paintedChars` `chars` `reasoning` `finish` `delivered` `attachments` `attachmentKinds`（还有 `attachmentsSeen`/`attachmentsUnseen`：发出几条、真正解析出几条）与总 `ms`）。短草稿走 `path: "short"`，它不发 delta，只发一帧 `final`——`delivered` 就是给这条路径用的 |
 | `compose-rejected` | 一次 `REWRITE:` 被解析闸门挡下：`reason` 目前只有 `rewrite-restates-draft`，另带 `kind`（`marks` / `swap` / `clause`）与 `similarity`。它和「模型没话说」（`stream-end` 的 `status: unchanged`）是两件事，混在一起就无法判断该改提示词还是改闸门 |
 | `first-delta` | 首字到达，拆成 `queueMs`（请求进来到调模型）与 `modelMs`（调模型到首字）；`late: true` 表示这条请求早已收尾，首字属于仍在跑的模型调用，不能计入等待 |
@@ -313,7 +313,6 @@ DSH_SCENARIO_LIMIT=14 python dev/verify/verify_daily.py
 | `retrigger-skipped`（客户端上报） | 重新触发被条件挡下 |
 | `stream-late` | 短路径的回包晚于请求收尾，标成 `late` 不计入等待 |
 | `cache-hit` / `cache-miss` | 判断本次建议是否复用缓存 |
-| `model-override` / `reasoning-setting` | 记录插件设置指定的模型与思考档位，实际路由见 `route-effective` |
 | `empty-reply` | 模型返回空内容，带输出预算与结束原因 |
 | `next-ungrounded` / `next-empty` | 下一句候选因与会话关联不足被过滤，或最终未得到候选 |
 | `usage-call` | 一次模型调用的用量、是否收到用量及峰值/空闲档；费用保存在账本中 |

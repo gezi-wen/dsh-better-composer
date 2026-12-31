@@ -16,5 +16,5 @@ export function formatReleaseNotes(version, source) {
     '<a name="english"></a>\n## English', en,
     '<a name="简体中文"></a>\n## 简体中文', zh,
   ].join('\n\n') + '\n'
-  return { title: 'Quill ' + version, body, changelog: zh.replace(/^###/gm, '####') }
+  return { title: 'Better Composer ' + version, body, changelog: zh.replace(/^###/gm, '####') }
 }

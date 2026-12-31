@@ -1,9 +1,9 @@
 /**
- * dsh-composer-quill — Client half.
+ * dsh-better-composer — Client half (fork of dsh-composer-quill).
  *
  * Two capabilities, one entry each, both optional (Settings → General toggle):
  *  1. next message — after a turn settles, up to three likely next messages are
- *     painted as inline ghost text in the empty composer; Tab inserts one, ←/→ cycle;
+ *     painted as inline ghost text in the empty composer; Tab inserts one, ←/→ or Alt+↓/↑ cycle;
  *  2. compose — while typing, a pause asks for ONE message that both finishes the
  *     draft and tidies it (typos, punctuation, structure). Tab takes it: the
  *     missing tail is inserted when the rewrite merely extends the draft, and the
@@ -22,7 +22,7 @@
  * rects, so a silent failure leaves a trace in the Host's composer-quill.log.
  */
 window.__ModuleLoader__.load({
-  id: 'dsh-composer-quill',
+  id: 'dsh-better-composer',
   factory(require) {
 /* @@CLIENT_BODY@@ */
   },

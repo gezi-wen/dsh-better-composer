@@ -1,6 +1,6 @@
-# Quill at a glance
+# Better Composer at a glance
 
-While you write in DeepSeek Harness (DSH), pause for a moment and Quill completes the next part in grey. It can also preview a whole-draft rewrite above the composer, predict your next message after a turn, or continue a message you already sent in the current session.
+While you write in DeepSeek Harness (DSH), pause for a moment and Better Composer completes the next part in grey. It can also preview a whole-draft rewrite above the composer, predict your next message after a turn, or continue a message you already sent in the current session.
 
 Press `Tab` to add a suggestion to your draft, or `Esc` to dismiss it. Accepted text stays editable and you remain in control of sending the message.
 
@@ -32,7 +32,7 @@ After a pause, the remaining suggestion appears in grey. Accepting it shows **Un
 
 ### Next message
 
-After a turn, an empty composer can predict your next message and offer several candidates. Use the left and right arrow keys to switch between them, then press `Tab` to accept.
+After a turn, an empty composer can predict your next message and offer several candidates. Use the left and right arrow keys, or `Alt+↓` / `Alt+↑`, to switch between them, then press `Tab` to accept.
 
 ![A predicted next-message candidate with its position and switch hint](assets/en/composer-next.png)
 
@@ -46,9 +46,9 @@ Whole-draft rewrites are previewed in the header while the original draft remain
 
 ### Settings
 
-Open **Settings → Quill** to toggle **Next message** and **Completion**, change shortcuts, choose a model, and review usage. The **Diagnostics** section copies the version and load status when you need to report a problem.
+Open **Settings → Better Composer** to toggle **Next message** and **Completion**, change shortcuts, and review usage. The model suggestions use is chosen by the official auxiliary-model task card in the **Model** section of **Plugins → Better Composer → Settings**: by default it follows the shared auxiliary model (configured under **Settings → Models**), and you can switch it to the main conversation model or a fixed route. The **Diagnostics** section copies the version and load status when you need to report a problem.
 
-![Quill settings showing the suggestion switches and shortcuts](assets/en/settings.png)
+![Better Composer settings showing the suggestion switches and shortcuts](assets/en/settings.png)
 
 ## Related documentation
 

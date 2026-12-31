@@ -8,8 +8,6 @@
       language: 'auto',  // 'auto' (follow the system) | 'zh' | 'en'
       debounceMs: COMPOSE_DEBOUNCE_MS,
       timeoutMs: 20000,
-      modelRoute: null,   // { provider, model } or null: follow the session
-      reasoning: 'off',   // 'off' | 'low' | 'high' | 'max'
       // Whole-draft rewrites pause after this many ignored suggestions in a row.
       // 0 (off) | 1 (measured default) | 2.
       ignoreLimit: 1,
@@ -38,8 +36,6 @@
       language: source.language === 'zh' || source.language === 'en' ? source.language : 'auto',
         debounceMs: clamp(source.debounceMs, 80, 2000, DEFAULT_CONFIG.debounceMs),
         timeoutMs: clamp(source.timeoutMs, 3000, 60000, DEFAULT_CONFIG.timeoutMs),
-        modelRoute: normalizeModelRoute(source.modelRoute),
-        reasoning: normalizeReasoning(source.reasoning),
         ignoreLimit: normalizeIgnoreLimit(source),
         capture: source.capture === true,
         keys: normalizeKeys(source.keys),
@@ -71,23 +67,6 @@
         return chord !== null && isSafeHotkey(chord) ? chord : DEFAULT_KEYS[field]
       }
       return { accept: pick('accept'), dismiss: pick('dismiss'), manual: pick('manual') }
-    }
-
-    /**
-     * A stored model route, or null to follow the session. Anything malformed is
-     * dropped rather than repaired: a bad value must not break completion.
-     */
-    function normalizeModelRoute(value) {
-      if (value === null || typeof value !== 'object') return null
-      const provider = typeof value.provider === 'string' ? value.provider.trim() : ''
-      const model = typeof value.model === 'string' ? value.model.trim() : ''
-      return provider !== '' && model !== '' ? { provider, model } : null
-    }
-
-    /** A thinking intensity this plugin can ask for; anything else means off. */
-    function normalizeReasoning(value) {
-      const effort = typeof value === 'string' ? value.trim().toLowerCase() : ''
-      return ['off', 'low', 'high', 'max'].includes(effort) ? effort : 'off'
     }
 
     /** The configuration in force right now (storage is the source of truth). */
@@ -202,14 +181,12 @@
      */
     /**
      * Everything outside the conversation that changes what a suggestion means.
-     * The Host already keys its own cache on the route, the language and the
-     * thinking effort; the browser-side store did not, so after switching model a
-     * 24-hour-old answer kept being replayed as if the new model had said it.
+     * Model and thinking effort are no longer plugin settings — the Host resolves
+     * the route from the DSH task itself — so language is the only browser-side
+     * scope left.
      */
     function configScope(config = currentConfig()) {
-      const route = config.modelRoute
-      const model = route === null || route === undefined ? 'follow' : `${route.provider}/${route.model}`
-      return `${model}|${config.language}|${config.reasoning}`
+      return `${config.language}`
     }
 
     /**

@@ -95,7 +95,7 @@ try {
   // A host that awaits plugin disposal can stop immediately afterwards.
   await inHost(`
     let dispose;
-    apply({ effect(setup) { dispose = setup(); }, inject() {} });
+    apply({ effect(setup) { dispose = setup(); }, inject() {}, get() {}, fiber: { entry: { options: { id: 'better-composer' } } } });
     host.noteAdoption('unload');
     await dispose();
     process.exit(0);

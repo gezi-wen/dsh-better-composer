@@ -155,6 +155,25 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 // ---------------------------------------------------------------- Host half
 group('host: pure helpers')
 const host = await import(new URL('../index.js', import.meta.url).href)
+/**
+ * Host apply() fixture. The host declares an auxiliary-model task slot, so fake
+ * contexts need a fiber identity and a stand-in service for that slot to register
+ * with. Tests that exercise the task path install their own slot on top.
+ */
+function applyHost(ctx) {
+  if (ctx.fiber === undefined) ctx.fiber = { entry: { options: { id: 'better-composer' } } }
+  if (typeof ctx.get !== 'function') ctx.get = () => undefined
+  const inject = ctx.inject
+  if (typeof inject === 'function') {
+    ctx.inject = (deps, callback) => inject(deps, (scope) => {
+      if (Array.isArray(deps) && deps.includes('auxiliaryModel') && scope && typeof scope === 'object' && scope.auxiliaryModel === undefined) {
+        scope.auxiliaryModel = { register: () => () => {} }
+      }
+      return callback(scope)
+    })
+  }
+  return host.apply(ctx)
+}
 function hostSources(read) {
   const files = readdirSync(new URL('../host/', import.meta.url)).filter(file => file.endsWith('.js'))
   return [read('index.js'), ...files.map(file => read('host/' + file))].join('\n')
@@ -164,7 +183,7 @@ check('bilingual release notes keep the title outside the body', () => {
   const en = '### Improvements\n\n- Keep the original intent.'
   const zh = '### 功能改进\n\n- 保留原意。'
   const notes = formatReleaseNotes('1.2.3', '# Old title\r\n## 简体中文\r\n' + zh + '\r\n## English\r\n' + en)
-  assert.equal(notes.title, 'Quill 1.2.3')
+  assert.equal(notes.title, 'Better Composer 1.2.3')
   assert.equal(notes.changelog, '#' + zh)
   assert.ok(!/^# /m.test(notes.body))
   assert.ok(notes.body.indexOf(en) < notes.body.indexOf(zh))
@@ -542,7 +561,7 @@ check('a one-character draft is asked for a full short sentence', () => {
       clientModules: { clientPath: () => '/tmp/x.js', graph: () => ({ entries: [{ id: 'dsh-composer-quill' }] }) },
     }),
   }
-  host.apply(ctx)
+  applyHost(ctx)
   const route = globalThis.__predictRoute
 
   const request = (body) => new Promise((resolve) => {
@@ -636,7 +655,7 @@ check('a one-character draft is asked for a full short sentence', () => {
     const first = process.__dshComposerQuillToken
     assert.equal(typeof first, 'string', `the token must be published, saw ${typeof first}`)
     assert.equal(first.length >= 32, true, `the token looks too short: ${String(first).length}`)
-    host.apply({
+    applyHost({
       get: () => undefined,
       agents: { get: () => ({ session: null }) },
       llm: { async *stream() { yield { type: 'finish', reason: { kind: 'stop' } } } },
@@ -1501,7 +1520,7 @@ globalThis.document = {
 
 await import(new URL('../client.js', import.meta.url).href)
 check('client registers a module factory', () => {
-  assert.equal(globalThis.__ghostFactory.id, 'dsh-composer-quill')
+  assert.equal(globalThis.__ghostFactory.id, 'dsh-better-composer')
 })
 
 check('the served client.js is generated from client/ and in sync', () => {
@@ -2274,25 +2293,21 @@ check('stored suggestions are reused, expire and clear per session', () => {
   assert.deepEqual(loadSuggestion('s-b', 'next', ''), ['y'])
 })
 
-check('a stored suggestion belongs to the model, language and effort it was asked with', () => {
+check('a stored suggestion belongs to the language it was asked with', () => {
   const { saveSuggestion, loadSuggestion } = moduleExports.__test
   const CONFIG_KEY = 'dsh.composer-quill.config'
   window.localStorage.clear()
   const use = (patch) => window.localStorage.setItem(CONFIG_KEY, JSON.stringify(patch))
-  use({ modelRoute: { provider: 'deepseek', model: 'deepseek-flash' }, language: 'zh', reasoning: 'off' })
-  saveSuggestion('s-scope', 'next', '', ['按这个模型给的'])
-  assert.deepEqual(loadSuggestion('s-scope', 'next', ''), ['按这个模型给的'])
-  // The Host keys its own cache on the route, the language and the effort; a
-  // browser-side record that ignores them replays another model's answer.
-  use({ modelRoute: { provider: 'deepseek', model: 'deepseek-pro' }, language: 'zh', reasoning: 'off' })
-  assert.equal(loadSuggestion('s-scope', 'next', ''), null, 'a different model must not reuse it')
-  use({ modelRoute: { provider: 'deepseek', model: 'deepseek-flash' }, language: 'en', reasoning: 'off' })
+  use({ language: 'zh' })
+  saveSuggestion('s-scope', 'next', '', ['按这个语言给的'])
+  assert.deepEqual(loadSuggestion('s-scope', 'next', ''), ['按这个语言给的'])
+  // The Host keys its own cache on the route and effort chosen by the task card;
+  // the browser record follows the language setting.
+  use({ language: 'en' })
   assert.equal(loadSuggestion('s-scope', 'next', ''), null, 'a different language must not reuse it')
-  use({ modelRoute: { provider: 'deepseek', model: 'deepseek-flash' }, language: 'zh', reasoning: 'max' })
-  assert.equal(loadSuggestion('s-scope', 'next', ''), null, 'a different thinking effort must not reuse it')
-  // Back to the scope it was written under: the record is still there.
-  use({ modelRoute: { provider: 'deepseek', model: 'deepseek-flash' }, language: 'zh', reasoning: 'off' })
-  assert.deepEqual(loadSuggestion('s-scope', 'next', ''), ['按这个模型给的'])
+  // Legacy model / effort fields in storage no longer scope the record.
+  use({ language: 'zh', modelRoute: { provider: 'deepseek', model: 'deepseek-pro' }, reasoning: 'max' })
+  assert.deepEqual(loadSuggestion('s-scope', 'next', ''), ['按这个语言给的'])
   window.localStorage.clear()
 })
 
@@ -2470,14 +2485,14 @@ check('the ignore limit changes when rewrites stop, including off', () => {
 
 check('normalizeConfig clamps and defaults every field', () => {
   const { normalizeConfig } = moduleExports.__test
-  assert.deepEqual(normalizeConfig(null), { nextEnabled: true, composeEnabled: true, mode: 'auto', language: 'auto', debounceMs: 120, timeoutMs: 20000, modelRoute: null, reasoning: 'off', ignoreLimit: 1, capture: false, keys: { accept: 'Tab', dismiss: 'Esc', manual: 'Ctrl+Shift+Space' } })
+  assert.deepEqual(normalizeConfig(null), { nextEnabled: true, composeEnabled: true, mode: 'auto', language: 'auto', debounceMs: 120, timeoutMs: 20000, ignoreLimit: 1, capture: false, keys: { accept: 'Tab', dismiss: 'Esc', manual: 'Ctrl+Shift+Space' } })
   assert.equal(normalizeConfig({ capture: true }).capture, true)
   assert.equal(normalizeConfig({ capture: 'yes' }).capture, false)
   assert.equal(normalizeConfig({ language: 'zh' }).language, 'zh')
   assert.equal(normalizeConfig({ language: 'klingon' }).language, 'auto')
   // A single legacy flag means "both were off".
   assert.deepEqual(normalizeConfig({ enabled: false, mode: 'manual', debounceMs: 9999, timeoutMs: 10 }),
-    { nextEnabled: false, composeEnabled: false, mode: 'manual', language: 'auto', debounceMs: 2000, timeoutMs: 3000, modelRoute: null, reasoning: 'off', ignoreLimit: 1, capture: false, keys: { accept: 'Tab', dismiss: 'Esc', manual: 'Ctrl+Shift+Space' } })
+    { nextEnabled: false, composeEnabled: false, mode: 'manual', language: 'auto', debounceMs: 2000, timeoutMs: 3000, ignoreLimit: 1, capture: false, keys: { accept: 'Tab', dismiss: 'Esc', manual: 'Ctrl+Shift+Space' } })
   // Per-feature flags win over the legacy one, and each keeps its own value.
   assert.deepEqual(
     (({ nextEnabled, composeEnabled }) => ({ nextEnabled, composeEnabled }))(normalizeConfig({ enabled: false, composeEnabled: true })),
@@ -2495,22 +2510,11 @@ check('normalizeConfig clamps and defaults every field', () => {
   assert.equal(normalizeConfig({}).ignoreLimit, 1)
 })
 
-check('a thinking intensity is kept only when it is one we can ask for', () => {
+check('model choice lives in the auxiliary task, not in client config', () => {
   const { normalizeConfig } = moduleExports.__test
-  assert.equal(normalizeConfig({ reasoning: 'high' }).reasoning, 'high')
-  assert.equal(normalizeConfig({ reasoning: 'MAX' }).reasoning, 'max')
-  assert.equal(normalizeConfig({ reasoning: 'extreme' }).reasoning, 'off')
-  assert.equal(normalizeConfig({ reasoning: 7 }).reasoning, 'off')
-  assert.equal(normalizeConfig({}).reasoning, 'off', 'default costs the least')
-})
-
-check('a stored model route survives only when it is complete', () => {
-  const { normalizeConfig } = moduleExports.__test
-  assert.equal(normalizeConfig({ modelRoute: { provider: 'deepseek', model: 'v4-flash' } }).modelRoute.model, 'v4-flash')
-  assert.equal(normalizeConfig({ modelRoute: { provider: 'deepseek' } }).modelRoute, null)
-  assert.equal(normalizeConfig({ modelRoute: { provider: '  ', model: 'x' } }).modelRoute, null)
-  assert.equal(normalizeConfig({ modelRoute: 'deepseek/v4' }).modelRoute, null)
-  assert.equal(normalizeConfig({}).modelRoute, null, 'default follows the session')
+  const normalized = normalizeConfig({ modelRoute: { provider: 'deepseek', model: 'v4-flash' }, reasoning: 'high' })
+  assert.equal('modelRoute' in normalized, false, 'a legacy model route is not kept')
+  assert.equal('reasoning' in normalized, false, 'a legacy effort is not kept')
 })
 
 check('settings starts with capability controls and groups keyboard settings beneath them', () => {
@@ -2525,7 +2529,6 @@ check('settings starts with capability controls and groups keyboard settings ben
         language: 'auto',
         debounceMs: 120,
         timeoutMs: 20000,
-        reasoning: 'off',
         ignoreLimit: 1,
         keys: { accept: 'Tab', dismiss: 'Esc', manual: 'Ctrl+Shift+Space' },
       }),
@@ -2546,7 +2549,7 @@ check('settings starts with capability controls and groups keyboard settings ben
   // Every group's explanatory copy is still wired to its row.
   for (const label of [
     'settings.next.hint', 'settings.compose.hint',
-    'settings.ignoreLimit', 'settings.ignoreLimit.hint', 'settings.reasoning.hint',
+    'settings.ignoreLimit', 'settings.ignoreLimit.hint',
   ]) {
     assert.ok(flat.includes(label), `missing ${label}`)
   }
@@ -2587,7 +2590,7 @@ check('every settings control is the same width as the right-hand column', () =>
       subscribe: () => () => {},
       getSnapshot: () => ({
         nextEnabled: true, composeEnabled: true, mode: 'auto', language: 'auto',
-        debounceMs: 120, timeoutMs: 20000, reasoning: 'off', ignoreLimit: 1,
+        debounceMs: 120, timeoutMs: 20000, ignoreLimit: 1,
         keys: { accept: 'Tab', dismiss: 'Esc', manual: 'Ctrl+Shift+Space' },
       }),
       set: () => {},
@@ -2595,7 +2598,7 @@ check('every settings control is the same width as the right-hand column', () =>
   }))
   // The three selects stretch across the fixed 260px control column; the two
   // numeric inputs share one width, so their right edges line up.
-  for (const marker of ['settings-mode', 'settings-language', 'settings-reasoning', 'settings-ignore-limit']) {
+  for (const marker of ['settings-mode', 'settings-language', 'settings-ignore-limit']) {
     const props = propsOf(tree, marker)
     assert.equal(props?.style?.width, '100%', `${marker} must fill the control column`)
   }
@@ -2781,7 +2784,7 @@ check('leaving the settings page still commits the number that was typed', () =>
       clientModules: { clientPath: () => '/tmp/x.js', graph: () => ({ entries: [] }) },
     }),
   }
-  host.apply(ctx)
+  applyHost(ctx)
   const route = globalThis.__secretRoute
 
   await checkAsync('the model prompt is masked before it leaves the host', async () => {
@@ -3014,7 +3017,7 @@ await checkAsync('a reentrant unload during dock replacement or registration can
       clientModules: { clientPath: () => '/tmp/x.js', graph: () => ({ entries: [] }) },
     }),
   }
-  host.apply(ctx)
+  applyHost(ctx)
   const route = globalThis.__topupRoute
 
   const call = () => new Promise((resolve) => {
@@ -3069,7 +3072,7 @@ await checkAsync('a reentrant unload during dock replacement or registration can
       clientModules: { clientPath: () => '/tmp/x.js', graph: () => ({ entries: [] }) },
     }),
   }
-  host.apply(ctx)
+  applyHost(ctx)
   const route = globalThis.__dedupeRoute
 
   const call = () => new Promise((resolve) => {
@@ -3125,7 +3128,7 @@ await checkAsync('a reentrant unload during dock replacement or registration can
       clientModules: { clientPath: () => '/tmp/x.js', graph: () => ({ entries: [] }) },
     }),
   }
-  host.apply(ctx)
+  applyHost(ctx)
   const route = globalThis.__streamRoute
 
   const streamCall = () => new Promise((resolve) => {
@@ -3435,7 +3438,7 @@ group('client: audit findings')
         clientModules: { clientPath: () => '/tmp/x.js', graph: () => ({ entries: [] }) },
       }),
     }
-    host.apply(ctx)
+    applyHost(ctx)
     await checkAsync('one abort listener per model call, not per chunk', async () => {
       await new Promise((resolve) => {
         const req = new EventEmitter()
@@ -3488,7 +3491,7 @@ group('client: audit findings')
       clientModules: { clientPath: () => '/tmp/x.js', graph: () => ({ entries: [] }) },
     }),
   }
-  host.apply(ctx)
+  applyHost(ctx)
   const call = () => new Promise((resolve) => {
     const req = new EventEmitter()
     req.method = 'POST'
@@ -3544,7 +3547,7 @@ group('client: audit findings')
       clientModules: { clientPath: () => '/tmp/x.js', graph: () => ({ entries: [] }) },
     }),
   }
-  host.apply(ctx)
+  applyHost(ctx)
   const call = (epoch) => new Promise((resolve) => {
     const req = new EventEmitter()
     req.method = 'POST'
@@ -3600,7 +3603,7 @@ group('client: audit findings')
       clientModules: { clientPath: () => '/tmp/x.js', graph: () => ({ entries: [] }) },
     }),
   }
-  host.apply(ctx)
+  applyHost(ctx)
   const call = (language) => new Promise((resolve) => {
     const req = new EventEmitter()
     req.method = 'POST'
@@ -7438,7 +7441,7 @@ group('the suggestion id: one per showing, shared by both halves of the join')
         clientModules: { clientPath: () => '/tmp/x.js', graph: () => ({ entries: [] }) },
       }),
     }
-    host.apply(ctx)
+    applyHost(ctx)
     const ask = () => new Promise((resolve) => {
       const req = new EventEmitter()
       req.method = 'POST'
@@ -8283,24 +8286,147 @@ group('host: the per-session ledger')
     assert.equal(merged.adoptedUnknown, 3)
   })
 
-check('the manifest admits 0.2.1-rc.2 through the 0.4 series including alpha.3, refusing older and 0.5 hosts', () => {
+check('the manifest admits the 0.4 series from rc.1 and refuses older and 0.5 hosts', () => {
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   const lock = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'))
   const range = manifest.engines?.dsh ?? ''
   assert.equal(lock.packages[''].engines.dsh, range)
   const { satisfies } = createRequire(import.meta.url)('semver')
-  // dsh-app-boot uses includePrerelease in 0.2.1-rc.2, 0.2.2-rc.5, 0.2.3-alpha.4 and 0.3.0-rc.2.
-  // See https://github.com/yugyq/dsh-composer-quill/issues/21.
+  // The task card relies on @deepseek-ai/dsh-auxiliary-model, which the 0.4
+  // release line ships; 0.5 and older hosts are outside the compatibility promise.
   const hostOptions = { includePrerelease: true }
-  for (const version of ['0.2.1-rc.2', '0.2.2', '0.2.2-rc.5', '0.2.3-alpha.4', '0.2.9-beta.1', '0.2.10-beta.1',
-    '0.3.0-0', '0.3.0-alpha.1', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.4', '0.3.0', '0.3.1-alpha.1',
-    '0.4.0-alpha.1', '0.4.0-alpha.2', '0.4.0-alpha.3', '0.4.0-rc.1', '0.4.0',
-    '0.4.1-alpha.1', '0.4.9']) {
+  for (const version of ['0.4.0-rc.1', '0.4.0-rc.2', '0.4.0', '0.4.1-alpha.1', '0.4.9']) {
     assert.equal(satisfies(version, range, hostOptions), true, `${version} must be admitted`)
   }
-  for (const version of ['0.1.9', '0.2.1-rc.1', '0.5.0-0', '0.5.0-alpha.1', '0.5.0', '1.0.0']) {
+  for (const version of ['0.1.9', '0.3.0', '0.4.0-alpha.3', '0.4.0-rc.0', '0.5.0-0', '0.5.0-alpha.1', '0.5.0', '1.0.0']) {
     assert.equal(satisfies(version, range, hostOptions), false, `${version} must be refused`)
   }
+})
+
+group('host: auxiliary model task')
+
+await checkAsync('the task card owns the route and effort; a legacy body override is ignored', async () => {
+  const tasks = new Map()
+  let declared = null
+  const service = {
+    tasks,
+    preferences: new Map(),
+    checkDeclaration() {},
+    register(descriptor) {
+      declared = descriptor
+      const owners = tasks.get(descriptor.id) ?? []
+      owners.push(descriptor)
+      tasks.set(descriptor.id, owners)
+      return () => {}
+    },
+    async select() {
+      return {
+        route: { provider: 'task-provider', model: 'task-model' },
+        requestedEffort: 'low',
+        configure: (controls) => ({ ...controls, reasoningEffort: 'low' }),
+      }
+    },
+  }
+  const events = [
+    { type: 'user/message', data: { content: [{ type: 'text', text: '帮我看下这个报错' }] } },
+    { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '先贴日志。' }] } } },
+  ]
+  const session = {
+    id: 's-task-card',
+    snapshotEvents: () => events,
+    requestHeader: () => ({ config: { provider: 'primary-provider', model: 'primary-model' } }),
+  }
+  const seen = []
+  let predictHandler = null
+  const ctx = {
+    fiber: { entry: { options: { id: 'better-composer' } } },
+    get: (name) => name === 'auxiliaryModel' ? service : undefined,
+    logger: { warn() {} },
+    effect(fn) { fn(); return () => {} },
+    on() {},
+    agents: { get: () => ({ session }) },
+    llm: {
+      async prepareCall(config, _signal, configure) {
+        const configured = configure({ ...config }, { reasoning: { efforts: [{ id: 'low' }, { id: 'high' }] } })
+        return {
+          config: { ...configured },
+          stream: async function* (options) {
+            seen.push(options)
+            yield { type: 'text-delta', text: '{"candidates":["贴一下第 3 行日志，我看看是哪一步报错。"]}' }
+            yield { type: 'finish', reason: { kind: 'stop' } }
+          },
+        }
+      },
+      async *stream() { throw new Error('the task path must use prepareCall') },
+    },
+    inject(deps, setup) {
+      if (deps.includes('auxiliaryModel')) {
+        setup({ effect: (run) => { run(); return () => {} }, auxiliaryModel: service })
+      } else if (deps.includes('webServer')) {
+        setup({ effect: (run) => { run(); return () => {} }, on() {}, webServer: { register: (route) => { if (route.path === '/composer-quill/predict') predictHandler = route.handler; return () => {} } } })
+      }
+    },
+  }
+  host.apply(ctx)
+  assert.equal(declared.id, 'better-composer')
+  assert.equal(declared.settingsNs, 'auxiliary-model-better-composer')
+  assert.equal(declared.defaultModel, 'auxiliary')
+  assert.equal(declared.defaultEffort, 'lowest')
+  assert.equal(declared.notice, undefined, 'no borrowed timeline notice copy')
+  assert.deepEqual(declared.label, { en: 'Better Composer', zh: '更好的输入框' })
+  assert.ok(predictHandler, 'the prediction route is still registered')
+
+  const result = await new Promise((resolve) => {
+    const req = Object.assign(new EventEmitter(), {
+      method: 'POST',
+      socket: { remoteAddress: '127.0.0.1' },
+      headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin', 'x-composer-quill-client': '1' },
+    })
+    const res = Object.assign(new EventEmitter(), {
+      statusCode: 0, headers: {}, writableEnded: false, destroyed: false,
+      setHeader(name, value) { this.headers[name] = value },
+      end(payload) { this.writableEnded = true; resolve({ status: this.statusCode, body: payload ? JSON.parse(String(payload)) : null }) },
+    })
+    predictHandler(req, res)
+    req.emit('data', Buffer.from(JSON.stringify({
+      sessionId: 's-task-card', draft: '', mode: 'next', locale: 'zh-CN',
+      model: { provider: 'legacy-provider', model: 'legacy-model' }, reasoning: 'high',
+    })))
+    req.emit('end')
+  })
+  assert.equal(result.status, 200, JSON.stringify(result.body))
+  assert.deepEqual(result.body.candidates, ['贴一下第 3 行日志，我看看是哪一步报错。'])
+  assert.equal(seen.length, 1)
+  assert.equal(seen[0].provider, 'task-provider', 'the task card route wins over the session route')
+  assert.equal(seen[0].model, 'task-model')
+  assert.equal(seen[0].reasoningEffort, 'low', 'configure from the slot decides the effort')
+})
+
+check('recent tool calls and outcomes enter the prediction prompt', () => {
+  const { recentToolActivity, buildShortDraftPrompt } = host.__test
+  const session = { deriveMessages: () => [
+    { role: 'user', content: [{ type: 'text', text: '跑测试' }] },
+    { role: 'assistant', content: [
+      { type: 'tool-call', id: 'c1', name: 'shell', arguments: '{"cmd":"npm test"}' },
+      { type: 'tool-call', id: 'c2', name: 'read_file', arguments: '{"path":"a.js"}' },
+    ] },
+    { role: 'tool', toolCallId: 'c1', content: [{ type: 'text', text: 'failed: 3 failing' }], isError: true },
+    { role: 'tool', toolCallId: 'c2', content: [{ type: 'text', text: 'const a = 1' }] },
+  ] }
+  const text = recentToolActivity(session)
+  assert.match(text, /- shell\(\{"cmd":"npm test"\}\) -> failed result="failed: 3 failing"/)
+  assert.match(text, /- read_file\(\{"path":"a\.js"\}\) -> ok result="const a = 1"/)
+  assert.equal(recentToolActivity({}), '', 'an older session shape simply adds nothing')
+  assert.equal(recentToolActivity({ deriveMessages: () => [] }), '')
+  const prompt = buildShortDraftPrompt({ draft: '帮', context: '[]', digest: null, assistant: '', style: null, language: 'zh', tools: text })
+  assert.ok(prompt.includes('Recent tool activity'), 'the compose prompt carries the note')
+  assert.ok(prompt.includes('shell'), 'tool names reach the prompt')
+  const empty = buildShortDraftPrompt({ draft: '帮', context: '[]', digest: null, assistant: '', style: null, language: 'zh' })
+  assert.ok(!empty.includes('Recent tool activity'), 'without tools the prompt is unchanged')
+  const many = { deriveMessages: () => Array.from({ length: 9 }, (_, i) => ({ role: 'assistant', content: [{ type: 'tool-call', id: `id${i}`, name: `tool${i}`, arguments: '{}' }] })) }
+  const lines = recentToolActivity(many).split('\n')
+  assert.equal(lines.length, 6, 'only the six most recent tool calls are kept')
+  assert.ok(!lines.join('\n').includes('tool0'), 'the oldest call is dropped first')
 })
 
 // ---- documentation counts -------------------------------------------------
@@ -8909,12 +9035,12 @@ if (filterArg === undefined) {
     zh: {
       keys: '键盘：采纳 / 关闭 / 手动', nextEnabled: '下一条消息', composeEnabled: '补写', mode: '模式',
       ignoreLimit: '忽略次数', capture: '记录建议片段', language: '语言', debounceMs: '停顿',
-      timeoutMs: '超时', modelRoute: '插件使用模型', reasoning: '思考强度',
+      timeoutMs: '超时',
     },
     en: {
       keys: 'Keyboard: accept / dismiss / manual', nextEnabled: 'Next message', composeEnabled: 'Completion', mode: 'Mode',
       ignoreLimit: 'Ignore limit', capture: 'Record suggestion snippets', language: 'Language', debounceMs: 'Pause',
-      timeoutMs: 'Timeout', modelRoute: 'Model used by the plugin', reasoning: 'Thinking',
+      timeoutMs: 'Timeout',
     },
   }
   const defaultsText = {
@@ -8923,14 +9049,12 @@ if (filterArg === undefined) {
       nextEnabled: '开', composeEnabled: '开', mode: '自动',
       ignoreLimit: `${defaults.ignoreLimit} 次`, capture: '关', language: '跟随系统',
       debounceMs: `${defaults.debounceMs} ms`, timeoutMs: `${defaults.timeoutMs} ms`,
-      modelRoute: '跟随会话', reasoning: '关闭',
     },
     en: {
       keys: `${defaults.keys.accept}\` / \`${defaults.keys.dismiss}\` / \`${defaults.keys.manual}`,
       nextEnabled: 'on', composeEnabled: 'on', mode: 'automatic',
       ignoreLimit: `${defaults.ignoreLimit} ignore`, capture: 'Off', language: 'follow system',
       debounceMs: `${defaults.debounceMs} ms`, timeoutMs: `${defaults.timeoutMs} ms`,
-      modelRoute: 'follow the session', reasoning: 'off',
     },
   }
   const keysInUse = new Set()

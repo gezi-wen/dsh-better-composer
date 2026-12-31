@@ -1,16 +1,20 @@
 {
-  "name": "dsh-composer-quill",
-  "version": "0.35.17",
+  "name": "dsh-better-composer",
+  "version": "0.1.0",
   "type": "module",
-  "description": "Quill for DeepSeek Harness: inline composer completion, draft rewrites, next-message predictions, and history completion.",
+  "description": "Better Composer for DeepSeek Harness: input predictions, inline completion, draft rewrites, history completion, and an official auxiliary-model task card.",
   "license": "MIT",
   "engines": {
-    "dsh": ">=0.2.1-rc.2 <0.5.0-0",
+    "dsh": ">=0.4.0-rc.1 <0.5.0-0",
     "node": ">=20"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/yugyq/dsh-composer-quill.git"
+    "url": "git+https://github.com/gezi-wen/dsh-better-composer.git"
+  },
+  "homepage": "https://github.com/gezi-wen/dsh-better-composer#readme",
+  "bugs": {
+    "url": "https://github.com/gezi-wen/dsh-better-composer/issues"
   },
   "exports": {
     ".": "./index.js",
@@ -46,6 +50,7 @@
     "README.zh.md",
     "SECURITY.md",
     "CHANGELOG.md",
+    "THIRD-PARTY-NOTICES.md",
     "assets",
     "screenshots.json",
     "!client/wrapper.js"
@@ -64,10 +69,6 @@
       ]
     }
   },
-  "homepage": "https://github.com/yugyq/dsh-composer-quill#readme",
-  "bugs": {
-    "url": "https://github.com/yugyq/dsh-composer-quill/issues"
-  },
   "keywords": [
     "dsh-plugin",
     "dsh",
@@ -79,6 +80,7 @@
     "ghost-text",
     "next-message-prediction",
     "predictive-text",
+    "auxiliary-model",
     "llm"
   ],
   "publishConfig": {
@@ -106,10 +108,12 @@
     "check:scratch": "node dev/tools/check-scratch.mjs"
   },
   "devDependencies": {
+    "@deepseek-ai/dsh-auxiliary-model": "0.4.1-alpha.1",
     "semver": "^7.6.3",
     "typescript": "^5.9.3"
   },
   "peerDependencies": {
+    "@deepseek-ai/dsh-auxiliary-model": ">=0.4.0-rc.1 <0.5.0-0",
     "@deepseek/dsh-conversation": "*",
     "@deepseek/dsh-llm": "*",
     "@deepseek/dsh-slots": "*"

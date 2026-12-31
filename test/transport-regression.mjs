@@ -20,6 +20,7 @@ const session = {
 const tail = '，并标记所有失败的步骤'
 const ctx = {
   get: () => undefined,
+  fiber: { entry: { options: { id: 'better-composer' } } },
   agents: { get: () => ({ session }) },
   llm: { async *stream() {
     yield { type: 'text-delta', text: tail }
@@ -42,6 +43,10 @@ async function stream(draft) {
 const routes = new Map()
 ctx.effect = () => {}
 ctx.inject = (names, setup) => {
+  if (names.includes('auxiliaryModel')) {
+    setup({ effect: run => run(), auxiliaryModel: { register: () => () => {} } })
+    return
+  }
   if (!names.includes('webServer')) return
   setup({
     effect: run => run(),
