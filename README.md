@@ -3,11 +3,9 @@
 [简体中文](README.zh.md) · [English](README.md)
 
 > [!IMPORTANT]
-> **Maintenance notice**
+> [Quill Next is public](https://github.com/yugyq/dsh-composer-quill-next). It is still in development and lacks some legacy features. It suggests one follow-up in an empty composer. Tab or → fills the draft without sending. Keep Quill for partial drafts, rewrites, history completion, multiple suggestions or manual requests.
 >
-> Thank you to everyone who has used, tested, reported issues with, contributed to, and been patient with Quill. I am sincerely sorry for the trouble and inconvenience caused by the issues that accumulated because of my limited early development experience and the shortcomings in my original design.
->
-> I have now completed a refactoring plan and begun a ground-up rewrite, and I will publish a new repository in the future. Until that repository is public, this repository will receive only necessary compatibility maintenance, with no new features. I will add a link here once the new repository is published. Thank you again for your understanding and support.
+> Next installs separately and does not migrate settings or statistics. Automatic predictions are on by default. Opening history may send context and incur charges. Disable the current plugin before switching. Legacy Quill continues to receive essential compatibility fixes. Fully quit and reopen DSH after updating to 0.35.17. Quill shows a one-time notice when you open the composer. Dismiss it to keep using Quill.
 
 [![npm version](https://img.shields.io/npm/v/dsh-composer-quill?label=npm&color=orange)](https://www.npmjs.com/package/dsh-composer-quill) [![npm downloads per month](https://img.shields.io/npm/dm/dsh-composer-quill?label=downloads%2Fmonth&color=blue)](https://www.npmjs.com/package/dsh-composer-quill) [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE) [![GitHub: yugyq/dsh-composer-quill](https://img.shields.io/badge/GitHub-yugyq%2Fdsh--composer--quill-24292f?logo=github&logoColor=white)](https://github.com/yugyq/dsh-composer-quill) [![Tests passing](https://github.com/yugyq/dsh-composer-quill/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/yugyq/dsh-composer-quill/actions/workflows/test.yml)
 

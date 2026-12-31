@@ -3,7 +3,7 @@
     const h = React.createElement
 
     const NS = 'composer-quill'
-    const BUILD = '0.35.16'
+    const BUILD = '0.35.17'
     const CLIENT_REVISION = '@@CLIENT_REVISION@@'
     const ROUTE = '/composer-quill/predict'
     const BEACON = '/composer-quill/beacon'
@@ -121,6 +121,11 @@ const COVERED_DEBOUNCE_MS = 1200
     const DEDUPE_MS = 900
 
     const zh = {
+      'notice.title': '续笔 Next 新仓库已公开',
+      'notice.body': '新版仍在开发，功能尚不完善，只在空输入框预测下一句。需要补写、改写、多候选或手动请求，请继续使用旧版。',
+      'notice.cost': '新版默认自动预测，打开历史也可能计费。切换前请先停用旧版。',
+      'notice.link': '查看新仓库',
+      'notice.close': '继续使用旧版',
       'activity.title': '建议表现',
       'activity.open': '查看统计',
       'activity.close': '收起',
@@ -250,6 +255,11 @@ const COVERED_DEBOUNCE_MS = 1200
       'usage.line': '{calls} 次 · {input} 入 · {output} 出 · {cost}',
     }
     const en = {
+      'notice.title': 'Quill Next is public',
+      'notice.body': 'Next is still in development. It suggests one follow-up in an empty composer. Keep Quill for partial drafts, rewrites, multiple suggestions or manual requests.',
+      'notice.cost': 'Next predicts automatically by default. Opening history may cost extra. Disable Quill before switching.',
+      'notice.link': 'View repository',
+      'notice.close': 'Keep using Quill',
       'activity.title': 'Suggestion activity',
       'activity.open': 'View stats',
       'activity.close': 'Collapse',

@@ -2277,9 +2277,32 @@ def verify_stability(browser):
     page.close()
 
 
+def verify_next_notice(browser):
+    for locale, expected in [('zh', '新版仍在开发'), ('en', 'still in development')]:
+        tab = browser.new_page(viewport={"width": 390, "height": 720})
+        tab.goto(URL + '?lang=' + locale)
+        tab.wait_for_function("window.__harnessReady === true")
+        tab.evaluate("window.__harness.type('草稿')")
+        tab.evaluate("window.focusBeforeNotice = document.activeElement")
+        card = tab.locator('[data-quill-notice="next-v1"]')
+        card.wait_for(timeout=4500)
+        assert card.count() == 1 and expected in card.inner_text()
+        assert tab.evaluate("window.focusBeforeNotice === document.activeElement")
+        assert card.locator('a').get_attribute('href') == 'https://github.com/yugyq/dsh-composer-quill-next'
+        card.locator('button').click()
+        assert not card.count()
+        tab.reload()
+        tab.wait_for_function("window.__harnessReady === true")
+        tab.wait_for_timeout(1400)
+        assert not card.count()
+        tab.close()
+    print('PASS: one-time Quill Next notice, zh/en, focus, dismissal and reload')
+
+
 def main() -> int:
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True, executable_path=CHROME or None)
+        verify_next_notice(browser)
         page = browser.new_page(viewport={"width": 980, "height": 480})
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))

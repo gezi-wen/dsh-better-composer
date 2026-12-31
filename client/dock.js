@@ -3,8 +3,55 @@
       [data-composer-quill-joined] { border-top-left-radius: 0 !important; border-top-right-radius: 0 !important; }
     `
 
+    // A passive notice must never steal focus or interrupt a draft.
+    function showNextNotice(t) {
+      const key = 'dsh.composer-quill.notice.next-v1'
+      if (document.visibilityState !== 'visible' || !document.body) return
+      try {
+        if (window.localStorage.getItem(key)) return
+        window.localStorage.setItem(key, '1')
+      } catch {
+        return
+      }
+      const card = document.createElement('aside')
+      card.dataset.quillNotice = 'next-v1'
+      card.setAttribute('aria-label', t('notice.title'))
+      card.style.cssText = 'position:fixed;top:56px;right:16px;z-index:999;width:min(360px,calc(100vw - 32px));box-sizing:border-box;max-height:65vh;overflow:auto;background:Canvas;color:CanvasText;color-scheme:light dark;border:1px solid #8886;border-radius:14px;padding:16px;box-shadow:0 6px 24px #0002;font:14px/1.55 system-ui'
+      const add = (tag, label) => {
+        const el = document.createElement(tag)
+        el.textContent = t(label)
+        card.append(el)
+        return el
+      }
+      add('strong', 'notice.title')
+      add('p', 'notice.body').style.margin = '8px 0'
+      add('p', 'notice.cost').style.margin = '0 0 12px'
+      const link = add('a', 'notice.link')
+      link.href = 'https://github.com/yugyq/dsh-composer-quill-next'
+      link.target = '_blank'
+      link.rel = 'noopener noreferrer'
+      link.style.cssText = 'color:LinkText;text-decoration:underline;margin-right:16px'
+      const close = add('button', 'notice.close')
+      close.type = 'button'
+      close.style.cssText = 'cursor:pointer;color:white;background:#10665d;padding:6px 12px;border-radius:8px'
+      const dismiss = () => card.remove()
+      close.onclick = dismiss
+      link.onclick = () => window.setTimeout(dismiss, 0)
+      document.body.append(card)
+      return dismiss
+    }
+
     function GhostDock(props) {
       const { session, input, inputActions, t, attachments, menus } = props
+      React.useEffect(() => {
+        if (typeof document === 'undefined' || !document.body || typeof window.setTimeout !== 'function') return
+        let dismiss
+        const timer = window.setTimeout(() => { dismiss = showNextNotice(t) }, 900)
+        return () => {
+          window.clearTimeout(timer)
+          dismiss?.()
+        }
+      }, [])
       const [ghost] = React.useState(() => props.ghost ?? createGhostStore())
       const config = props.config ?? defaultConfig()
       const settings = React.useSyncExternalStore(config.subscribe, config.getSnapshot)

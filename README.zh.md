@@ -3,11 +3,9 @@
 [简体中文](README.zh.md) · [English](README.md)
 
 > [!IMPORTANT]
-> **维护公告**
+> [续笔 Next 的新仓库](https://github.com/yugyq/dsh-composer-quill-next)已公开。新版仍在开发，功能尚不完善。它仅在输入框为空时预测下一条消息，每次给出一条建议，Tab 或 → 采纳到草稿，不自动发送。需要半句补写、整段改写、历史补齐、多候选切换或仅手动请求时，请继续使用旧版。
 >
-> 感谢大家一直以来的使用、反馈、测试与包容。由于我早期开发经验不足、设计思路存在局限，插件中积累了不少问题，给大家的使用带来了困扰与不便，对此我深表歉意。
->
-> 目前我已完成重构规划，并启动了底层重写，后续将公开全新的仓库。在新仓库公开之前，本仓库只进行必要的兼容性维护，不再新增功能。新仓库公开后，我会在这里附上链接。再次感谢大家的理解与支持。
+> Next 独立安装，不迁移设置或统计。自动预测默认开启，打开历史会话也可能发送上下文并产生费用。切换前请先停用当前版本，避免同时启用。旧版继续做必要的兼容维护。更新至 0.35.17 后，请彻底退出并重新打开 DSH。首次打开输入框时会显示一次提醒，关闭即可继续使用。
 
 [![npm 版本](https://img.shields.io/npm/v/dsh-composer-quill?label=npm&color=orange)](https://www.npmjs.com/package/dsh-composer-quill) [![npm 月下载量](https://img.shields.io/npm/dm/dsh-composer-quill?label=downloads%2Fmonth&color=blue)](https://www.npmjs.com/package/dsh-composer-quill) [![MIT 许可证](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE) [![GitHub：yugyq/dsh-composer-quill](https://img.shields.io/badge/GitHub-yugyq%2Fdsh--composer--quill-24292f?logo=github&logoColor=white)](https://github.com/yugyq/dsh-composer-quill) [![测试通过](https://github.com/yugyq/dsh-composer-quill/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/yugyq/dsh-composer-quill/actions/workflows/test.yml)
 

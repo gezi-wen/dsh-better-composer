@@ -29,8 +29,8 @@ window.__ModuleLoader__.load({
     const h = React.createElement
 
     const NS = 'composer-quill'
-    const BUILD = '0.35.16'
-    const CLIENT_REVISION = 'bd87282130c2'
+    const BUILD = '0.35.17'
+    const CLIENT_REVISION = 'e40a3f15d668'
     const ROUTE = '/composer-quill/predict'
     const BEACON = '/composer-quill/beacon'
     /** The browser's own language, used when the Host has no style profile. */
@@ -147,6 +147,11 @@ const COVERED_DEBOUNCE_MS = 1200
     const DEDUPE_MS = 900
 
     const zh = {
+      'notice.title': '续笔 Next 新仓库已公开',
+      'notice.body': '新版仍在开发，功能尚不完善，只在空输入框预测下一句。需要补写、改写、多候选或手动请求，请继续使用旧版。',
+      'notice.cost': '新版默认自动预测，打开历史也可能计费。切换前请先停用旧版。',
+      'notice.link': '查看新仓库',
+      'notice.close': '继续使用旧版',
       'activity.title': '建议表现',
       'activity.open': '查看统计',
       'activity.close': '收起',
@@ -276,6 +281,11 @@ const COVERED_DEBOUNCE_MS = 1200
       'usage.line': '{calls} 次 · {input} 入 · {output} 出 · {cost}',
     }
     const en = {
+      'notice.title': 'Quill Next is public',
+      'notice.body': 'Next is still in development. It suggests one follow-up in an empty composer. Keep Quill for partial drafts, rewrites, multiple suggestions or manual requests.',
+      'notice.cost': 'Next predicts automatically by default. Opening history may cost extra. Disable Quill before switching.',
+      'notice.link': 'View repository',
+      'notice.close': 'Keep using Quill',
       'activity.title': 'Suggestion activity',
       'activity.open': 'View stats',
       'activity.close': 'Collapse',
@@ -4815,8 +4825,55 @@ const COVERED_DEBOUNCE_MS = 1200
       [data-composer-quill-joined] { border-top-left-radius: 0 !important; border-top-right-radius: 0 !important; }
     `
 
+    // A passive notice must never steal focus or interrupt a draft.
+    function showNextNotice(t) {
+      const key = 'dsh.composer-quill.notice.next-v1'
+      if (document.visibilityState !== 'visible' || !document.body) return
+      try {
+        if (window.localStorage.getItem(key)) return
+        window.localStorage.setItem(key, '1')
+      } catch {
+        return
+      }
+      const card = document.createElement('aside')
+      card.dataset.quillNotice = 'next-v1'
+      card.setAttribute('aria-label', t('notice.title'))
+      card.style.cssText = 'position:fixed;top:56px;right:16px;z-index:999;width:min(360px,calc(100vw - 32px));box-sizing:border-box;max-height:65vh;overflow:auto;background:Canvas;color:CanvasText;color-scheme:light dark;border:1px solid #8886;border-radius:14px;padding:16px;box-shadow:0 6px 24px #0002;font:14px/1.55 system-ui'
+      const add = (tag, label) => {
+        const el = document.createElement(tag)
+        el.textContent = t(label)
+        card.append(el)
+        return el
+      }
+      add('strong', 'notice.title')
+      add('p', 'notice.body').style.margin = '8px 0'
+      add('p', 'notice.cost').style.margin = '0 0 12px'
+      const link = add('a', 'notice.link')
+      link.href = 'https://github.com/yugyq/dsh-composer-quill-next'
+      link.target = '_blank'
+      link.rel = 'noopener noreferrer'
+      link.style.cssText = 'color:LinkText;text-decoration:underline;margin-right:16px'
+      const close = add('button', 'notice.close')
+      close.type = 'button'
+      close.style.cssText = 'cursor:pointer;color:white;background:#10665d;padding:6px 12px;border-radius:8px'
+      const dismiss = () => card.remove()
+      close.onclick = dismiss
+      link.onclick = () => window.setTimeout(dismiss, 0)
+      document.body.append(card)
+      return dismiss
+    }
+
     function GhostDock(props) {
       const { session, input, inputActions, t, attachments, menus } = props
+      React.useEffect(() => {
+        if (typeof document === 'undefined' || !document.body || typeof window.setTimeout !== 'function') return
+        let dismiss
+        const timer = window.setTimeout(() => { dismiss = showNextNotice(t) }, 900)
+        return () => {
+          window.clearTimeout(timer)
+          dismiss?.()
+        }
+      }, [])
       const [ghost] = React.useState(() => props.ghost ?? createGhostStore())
       const config = props.config ?? defaultConfig()
       const settings = React.useSyncExternalStore(config.subscribe, config.getSnapshot)
