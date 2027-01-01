@@ -6,7 +6,7 @@
 ## 1. 目录结构
 
 ```
-dsh-composer-quill/
+dsh-better-composer/
 ├── index.js            宿主入口、五条路由、统一预测逻辑和用量账本
 ├── host/               宿主 ESM 模块，随 npm 包发布，无需构建
 │   ├── attachments.js  附件描述、上传回执和内容读取
@@ -64,7 +64,7 @@ dev/verify/*.py      真机脚本：空行锚点、设置页、刷新复用、�
 # 指向你本机的 DSH 启动器（Windows 桌面预览版的默认位置如下，装到别处就改成你的路径）
 $dsh = "$env:USERPROFILE\.dsh\desktop-preview-test\app\resources\runtime\cli\bin\dsh.cmd"
 & $dsh profile add ghosttest            # 若无
-& $dsh plugin add --link "C:\…\dsh-composer-quill" --profile ghosttest
+& $dsh plugin add --link "C:\…\dsh-better-composer" --profile ghosttest
 
 # 启动一个隔离实例（不干扰桌面端）
 & $dsh --profile ghosttest --port 0 --no-open
@@ -84,15 +84,15 @@ Get-Content "$env:USERPROFILE\.dsh\composer-quill.log" -Tail 20 | Select-String 
 发版 → 安装 → 重启 的循环太慢。把桌面端那条依赖换成 `link:`，改完代码只要重启：
 
 ```powershell
-& $dsh plugin --profile desktop add "C:\…\dsh-composer-quill"
-# 依赖会变成 link:C:/…/dsh-composer-quill，node_modules 里是指向仓库的链接
+& $dsh plugin --profile desktop add "C:\…\dsh-better-composer"
+# 依赖会变成 link:C:/…/dsh-better-composer，node_modules 里是指向仓库的链接
 ```
 
 之后：改代码 → `npm test`（或 `node test/smoke-test.mjs`）→ **`Ctrl+R`**。不用 `npm publish`，也不用重装。
 
 两条纪律，都是踩过的坑：
 
-- **切回 npm 版本前先移除插件**（`dsh plugin --profile desktop remove dsh-composer-quill`，且 DSH 已关闭）。直接 `add` 一个新版本号会让 pnpm 替换那个链接；上一次替换从链接穿进仓库，删掉了 `.git` 的 HEAD、config、index。切之前先确认 `git status` 干净、有远端或 bundle 备份。
+- **切回 npm 版本前先移除插件**（`dsh plugin --profile desktop remove dsh-better-composer`，且 DSH 已关闭）。直接 `add` 一个新版本号会让 pnpm 替换那个链接；上一次替换从链接穿进仓库，删掉了 `.git` 的 HEAD、config、index。切之前先确认 `git status` 干净、有远端或 bundle 备份。
 - **不要手工 `New-Item -ItemType Junction` 造链接**。用 `dsh plugin add <目录>` 让 pnpm 自己建，它知道怎么安全地拆除。
 
 `build` 字段这时反映的是工作区里 `client.js` 的 `BUILD` 常量——改版本号就能立刻确认加载的是不是新代码。

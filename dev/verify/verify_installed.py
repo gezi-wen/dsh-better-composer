@@ -51,7 +51,7 @@ def read_rows(path):
 def install(launcher, root, environment, source, version):
     subprocess.run(command(launcher, "plugin", "--profile", "web", "add", "--save-exact", source),
                    cwd=root, env=environment, check=True, timeout=180)
-    manifest = root / "profiles" / "web" / "node_modules" / "dsh-composer-quill" / "package.json"
+    manifest = root / "profiles" / "web" / "node_modules" / "dsh-better-composer" / "package.json"
     assert json.loads(manifest.read_text(encoding="utf-8"))["version"] == version
 
 
@@ -98,7 +98,7 @@ def open_composer(page, url, log, version, check_module=False):
 
     def note_module(response):
         target = urlsplit(response.url)
-        asset = "dsh-composer-quill/client.js"
+        asset = "dsh-better-composer/client.js"
         direct = unquote(target.path) == f"/plugins/{asset}"
         combo = target.path == "/plugins/" and target.query.startswith("?") and (
             asset in [unquote(item) for item in target.query[1:].split("&", 1)[0].split(",")]
@@ -290,14 +290,14 @@ def verify_upgrade(launcher, prior, target, archive=None, live_model=False, chec
         environment = {**os.environ, "DSH_HOME": str(root), "DSH_COMPOSER_QUILL_NO_CACHE": "1",
                        "npm_config_registry": "https://registry.npmjs.org"}
         environment.pop("DSH_PROFILE_DIR", None)
-        candidate = f"dsh-composer-quill@{target}"
+        candidate = f"dsh-better-composer@{target}"
         if archive is not None:
             local_package = root / "candidate.tgz"
             shutil.copyfile(archive, local_package)
             candidate = str(local_package)
         browser = p.chromium.launch(headless=True, executable_path=CHROME or None)
         if prior is not None:
-            install(launcher, root, environment, f"dsh-composer-quill@{prior}", prior)
+            install(launcher, root, environment, f"dsh-better-composer@{prior}", prior)
             with start_host(launcher, root, environment, "before") as (url, log):
                 page = browser.new_page(viewport={"width": 1440, "height": 1000}, locale="zh-CN")
                 open_composer(page, url, log, prior, check_module)

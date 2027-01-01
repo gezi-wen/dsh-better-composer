@@ -558,7 +558,7 @@ check('a one-character draft is asked for a full short sentence', () => {
           return () => {}
         },
       },
-      clientModules: { clientPath: () => '/tmp/x.js', graph: () => ({ entries: [{ id: 'dsh-composer-quill' }] }) },
+      clientModules: { clientPath: () => '/tmp/x.js', graph: () => ({ entries: [{ id: 'dsh-better-composer' }] }) },
     }),
   }
   applyHost(ctx)
@@ -663,7 +663,7 @@ check('a one-character draft is asked for a full short sentence', () => {
         effect: () => () => {},
         on: () => {},
         webServer: { register: () => () => {} },
-        clientModules: { clientPath: () => '/tmp/x.js', graph: () => ({ entries: [{ id: 'dsh-composer-quill' }] }) },
+        clientModules: { clientPath: () => '/tmp/x.js', graph: () => ({ entries: [{ id: 'dsh-better-composer' }] }) },
       }),
     })
     assert.equal(process.__dshComposerQuillToken, first, 'a second apply() must reuse the token')
