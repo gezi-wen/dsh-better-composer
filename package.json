@@ -1,6 +1,6 @@
 {
   "name": "dsh-better-composer",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "Better Composer for DeepSeek Harness: input predictions, inline completion, draft rewrites, history completion, and an official auxiliary-model task card.",
   "license": "MIT",
