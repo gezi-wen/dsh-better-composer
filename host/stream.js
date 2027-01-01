@@ -78,6 +78,7 @@ export function createComposeStream({ send, suggestionId, sessionId, receivedAt,
       progress.finish = reply.finish?.kind ?? null
       progress.chars = Array.from(reply.text ?? '').length
       progress.reasoning = reply.reasoning ?? 0
+      if ('effort' in reply) progress.effort = reply.effort ?? null
       if (progress.settled) {
         trace('stream-late', { path, status: 'late', chars: progress.chars, reasoning: progress.reasoning, finish: progress.finish })
       }

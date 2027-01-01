@@ -170,6 +170,12 @@ const REASONING_EFFORT_OFF = 'off'
 const REASONING_EFFORTS = Object.freeze(['off', 'low', 'high', 'max'])
 const MAX_TOKENS_BY_MODE = Object.freeze({ next: 384, compose: 384, sentence: 384, rewrite: 768 })
 
+/** Normalized opaque reasoning effort id, or undefined when absent. */
+function normalizeEffortId(value) {
+  const effort = typeof value === 'string' ? value.trim().toLowerCase() : ''
+  return effort !== '' ? effort : undefined
+}
+
 /** The cap for this call. The caller says which kind of answer it expects. */
 function maxTokensFor(mode) {
   return MAX_TOKENS_BY_MODE[mode] ?? MAX_TOKENS_BY_MODE.compose
@@ -2476,19 +2482,24 @@ async function ask(ctx, session, events, system, prompt, signal, onDelta, mode =
   const callSessionId = typeof sessionKey === 'string' && sessionKey !== '' ? sessionKey : null
   const overrideRoute = routeOf(override)
   const route = overrideRoute ?? routeOf(session?.requestHeader?.()?.config) ?? latestRoute(events) ?? defaultRoute(ctx)
-  // 'auto' (or a missing value) means "send nothing and let the model decide".
-  const effort = effortOf(override?.reasoningEffort) ?? REASONING_EFFORT_OFF
+  const usePrepareCall = selection !== null && typeof ctx.llm.prepareCall === 'function'
+  // Legacy calls default missing effort to 'off'; prepareCall resolves the model's actual level.
+  const legacyEffort = effortOf(override?.reasoningEffort) ?? REASONING_EFFORT_OFF
+  let effort = usePrepareCall ? (normalizeEffortId(override?.reasoningEffort) ?? null) : legacyEffort
   if (route === undefined) throw httpError('No model route is available for this Session', 409)
-  // The route that actually ran, not the one the client asked for. "跟随会话" leaves the
-  // request body empty, so a log line that only records what the client sent cannot say
-  // which model answered — and every latency number computed from it is unattributable.
-  trace('route-effective', {
-    sessionId: session?.id ?? session?.sessionId ?? null,
-    mode,
-    provider: route.provider,
-    model: route.model,
-    effort,
-  })
+  let loggedEffectiveRoute = !usePrepareCall
+  if (!usePrepareCall) {
+    // The route that actually ran, not the one the client asked for. "跟随会话" leaves the
+    // request body empty, so a log line that only records what the client sent cannot say
+    // which model answered — and every latency number computed from it is unattributable.
+    trace('route-effective', {
+      sessionId: session?.id ?? session?.sessionId ?? null,
+      mode,
+      provider: route.provider,
+      model: route.model,
+      effort: legacyEffort,
+    })
+  }
   let attempts = 0
   /**
    * One stream, collected. Thinking models can spend the whole budget before saying
@@ -2507,12 +2518,27 @@ async function ask(ctx, session, events, system, prompt, signal, onDelta, mode =
     // draft — the only part that changes as the user types — stays at the tail.
     const messages = [{ role: 'user', content: [...lead, { type: 'text', text: prompt }] }]
     let stream
-    if (selection !== null && typeof ctx.llm.prepareCall === 'function') {
+    if (usePrepareCall) {
       // Official path: prepareCall validates the task card's effort against the
       // selected model before dispatch and returns the frozen configuration.
       const call = await ctx.llm.prepareCall({ ...route, maxTokens }, signal, selection.configure)
+      const actualEffort = normalizeEffortId(call.config?.reasoningEffort) ?? null
+      effort = actualEffort
+      const resolvedMaxTokens = Math.max(maxTokens, capFor(mode, actualEffort ?? undefined))
+      if (resolvedMaxTokens > cap) cap = resolvedMaxTokens
+      if (!loggedEffectiveRoute) {
+        loggedEffectiveRoute = true
+        trace('route-effective', {
+          sessionId: session?.id ?? session?.sessionId ?? null,
+          mode,
+          provider: route.provider,
+          model: route.model,
+          effort: actualEffort,
+        })
+      }
       stream = call.stream({
         ...call.config,
+        maxTokens: resolvedMaxTokens,
         system,
         messages,
         sessionId: session?.id ?? session?.sessionId,
@@ -2589,9 +2615,9 @@ async function ask(ctx, session, events, system, prompt, signal, onDelta, mode =
     return out
   }
 
-  let cap = capFor(mode, effort)
+  let cap = capFor(mode, effort ?? undefined)
   let attempt
-  const effortToSend = effort === REASONING_EFFORT_OFF || effort === undefined ? REASONING_EFFORT_OFF : effort
+  const effortToSend = legacyEffort === REASONING_EFFORT_OFF ? REASONING_EFFORT_OFF : legacyEffort
   const looksLikeEffortRefusal = (message) =>
     /reasoning|effort/i.test(message) && /unsupported|not support|invalid|unknown|unrecognized|not allowed/i.test(message)
   const modelId = `${route.provider}/${route.model}`
@@ -2664,7 +2690,7 @@ async function ask(ctx, session, events, system, prompt, signal, onDelta, mode =
   if (finish?.kind === 'aborted') {
     throw cancelled()
   }
-  return { text, route, usage, reasoning, finish }
+  return { text, route, usage, reasoning, finish, effort }
 }
 
 // A single identity for cache hits and pending work, independent of transport.
@@ -2712,6 +2738,7 @@ async function composeStream(ctx, { sessionId, draft, locale, forced, epoch = 0,
   const untouchedPrefix = draft.slice(0, draft.length - cleanDraftForRow.length)
   let streamMode = 'full'
   let effectiveRoute = null
+  let requestedEffort = null
   /** Resolved attachment descriptors, so the terminal line can count them. */
   let attached = []
   /** How many the composer held, including the ones past the cap. */
@@ -2726,6 +2753,7 @@ async function composeStream(ctx, { sessionId, draft, locale, forced, epoch = 0,
     finish: null,
     chars: 0,
     reasoning: 0,
+    effort: null,
     attachmentsSeen: null,
     attachmentsUnseen: null,
   }
@@ -2793,6 +2821,7 @@ async function composeStream(ctx, { sessionId, draft, locale, forced, epoch = 0,
     }
     const lookup = lookupPrediction(ctx, options)
     effectiveRoute = lookup.effectiveRoute
+    requestedEffort = normalizeEffortId(options.route?.reasoningEffort) ?? null
     const { key, hit } = lookup
     if (hit !== undefined) {
       status = 'cached'
@@ -2854,7 +2883,7 @@ async function composeStream(ctx, { sessionId, draft, locale, forced, epoch = 0,
       path: progress.path,
       provider: effectiveRoute?.provider ?? null,
       model: effectiveRoute?.model ?? null,
-      effort: override?.reasoningEffort ?? null,
+      effort: progress.effort ?? requestedEffort ?? null,
       painted: progress.painted,
       delivered: progress.delivered,
       paintedChars: progress.paintedChars,
@@ -3702,7 +3731,7 @@ export function apply(ctx) {
 }
 
 /** Pure helpers exposed for the offline smoke test. */
-export const __test = { controlOf, resolveModelSelection, selectionRoute, installModelSlot: (ctx, slot) => modelSlots.set(ctx, slot), recentToolActivity, COMPOSE_RULES, SHORT_RULES, SENTENCE_RULES, NEXT_RULES, SECRET_PATTERNS, META_PATTERNS, MAX_TOKENS_BY_MODE,
+export const __test = { controlOf, resolveModelSelection, selectionRoute, normalizeEffortId, installModelSlot: (ctx, slot) => modelSlots.set(ctx, slot), recentToolActivity, COMPOSE_RULES, SHORT_RULES, SENTENCE_RULES, NEXT_RULES, SECRET_PATTERNS, META_PATTERNS, MAX_TOKENS_BY_MODE,
   EFFORT_BUDGET_FACTOR, REASONING_EFFORTS, CONTEXT_BUDGET, PRICE_TABLE, MAX_BUDGET_TOKENS,
   ASSISTANT_VERB_WORDS, ASSISTANT_VERB_SUFFIXES, ASSISTANT_VERB_DIRECTION, ASSISTANT_ENGLISH_VERBS,
   handleModels, failureOutcome, resetModelsCache, produceCompose, composeStream, predict, cacheEntries, ledgerCandidates, stateDirectory, maxTokensFor, capFor, handleUsage, usageSnapshot, recentSessions, noteAdoption, trimSessions, SESSION_CAPACITY, SESSION_PAYLOAD_LIMIT, noteUsage, resetUsage, forgetLoadedLedger, pruneDays, dayKey, estimateCost, isPeak, emptyUsage, loadUsage, flushUsage, usageLedgerPath, cacheFile, loadCache, rotateLog, LOG_MAX_BYTES, PROBE_SESSION_PREFIX, isProbeSession, buildShortDraftPrompt, sentencePrompt, composePlan, resetEffortRefusals, eventsOf, resolveLanguage, wrongLanguage, latinShareOf, groundedness, MIN_GROUNDEDNESS, RANK_LENGTH_WEIGHT, RANK_OVERLAP_WEIGHT, styleProfile, rankCandidates, looksLikeMeta, repeatsConversation, GREETING_RE, isSkipWord, restatesDraft, repeatedRewrite, rewriteContent, similarityOf, changeKindOf, REWRITE_GUARD_MIN_DRAFT, REWRITE_GUARD_SIMILARITY, REWRITE_GUARD_SWAP_SPAN, REWRITE_GUARD_CLAUSE_ADDED, isPunctuationOnly, scriptOf, sessionDigest, size, shorten, parseCandidates, parseComposed, parseComposeReply, trimEcho, tailOfDraft, clipForPrompt, clampSessionId, MAX_SESSION_ID_CHARS, MAX_DRAFT_CHARS, normalizeAttachments, attachmentStamp, attachmentContent, formatBytes, safeName, fenceFor, addLedgerData, readFileInsight, parseSentence, joinSentence, transcriptOf, rowAt, TRANSCRIPT_STRIDE, historyOf, maskSecrets, cleanLine, authorized, isLoopbackHost, lastAssistantText, assistantVerbs, PLUGIN_BUILD, captureSuggestion, nextSuggestionId, draftFingerprint, cacheKey, composePrompt, languageHint, FRAGMENT_MAX_CHARS, remember, cached, fresh, CACHE_TTL_MS, CACHE_CAPACITY, preflight }

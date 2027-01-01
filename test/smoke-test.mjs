@@ -8402,6 +8402,125 @@ await checkAsync('the task card owns the route and effort; a legacy body overrid
   assert.equal(seen[0].reasoningEffort, 'low', 'configure from the slot decides the effort')
 })
 
+const waitForTrace = async (dir, event, sessionId) => {
+  const file = join(dir, 'composer-quill.log')
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    const rows = (existsSync(file) ? readFileSync(file, 'utf8').split('\n') : [])
+      .filter(Boolean)
+      .map((line) => { try { return JSON.parse(line) } catch { return null } })
+      .filter((row) => row?.event === event && row?.sessionId === sessionId)
+    if (rows.length > 0) return rows
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  return []
+}
+
+const runPrepareCallEffortCase = async ({ id, efforts, configure, expectedEffort, expectedMaxTokens }) => {
+  const dir = mkdtempSync(join(tmpdir(), `quill-effort-${id}-`))
+  const saved = {
+    override: process.env.DSH_COMPOSER_QUILL_STATE_DIR,
+    home: process.env.DSH_HOME,
+    profile: process.env.DSH_PROFILE_DIR,
+  }
+  process.env.DSH_COMPOSER_QUILL_STATE_DIR = dir
+  process.env.DSH_HOME = dir
+  process.env.DSH_PROFILE_DIR = dir
+  const { composeStream, installModelSlot } = host.__test
+  const seen = []
+  const session = {
+    id,
+    snapshotEvents: () => [
+      { type: 'user/message', data: { content: [{ type: 'text', text: '帮我看下这个报错' }] } },
+      { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '先贴日志。' }] } } },
+    ],
+    requestHeader: () => ({ config: { provider: 'p', model: 'm' } }),
+  }
+  const ctx = {
+    get: (name) => name === 'auxiliaryModel' ? {} : undefined,
+    agents: { get: () => ({ session }) },
+    llm: {
+      async prepareCall(config, _signal, slotConfigure) {
+        const configured = slotConfigure({ ...config }, efforts ? { reasoning: { efforts } } : {})
+        return {
+          config: { ...configured },
+          stream: async function* (options) {
+            seen.push(options)
+            yield { type: 'text-delta', text: '，顺便说下是哪个接口超时。' }
+            yield { type: 'finish', reason: { kind: 'stop' } }
+          },
+        }
+      },
+      async *stream() { throw new Error('must use prepareCall') },
+    },
+  }
+  installModelSlot(ctx, {
+    resolve: async () => ({ route: { provider: 'card-p', model: 'card-m' }, requestedEffort: '', configure }),
+  })
+  const res = Object.assign(new EventEmitter(), {
+    statusCode: 0, headers: {}, writableEnded: false, destroyed: false,
+    setHeader(name, value) { this.headers[name] = value },
+    flushHeaders() {},
+    write() {},
+    end() { this.writableEnded = true },
+  })
+  try {
+    await composeStream(ctx, {
+      sessionId: id,
+      draft: '帮我看下这个报错信息是什么原因',
+      locale: 'zh-CN',
+      forced: '',
+      epoch: 1,
+    }, res, new AbortController().signal)
+    assert.equal(seen.length, 1)
+    assert.equal(seen[0].maxTokens, expectedMaxTokens)
+    const routeRows = await waitForTrace(dir, 'route-effective', id)
+    const endRows = await waitForTrace(dir, 'stream-end', id)
+    assert.equal(routeRows[0]?.effort, expectedEffort, `route-effective effort for ${id}`)
+    assert.equal(endRows[0]?.effort, expectedEffort, `stream-end effort for ${id}`)
+  } finally {
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    for (const [key, value] of [
+      ['DSH_COMPOSER_QUILL_STATE_DIR', saved.override],
+      ['DSH_HOME', saved.home],
+      ['DSH_PROFILE_DIR', saved.profile],
+    ]) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+    try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 25 }) } catch { /* temp dir cleanup */ }
+  }
+}
+
+await checkAsync('prepareCall effort drives route-effective, stream-end, and budget cap (low)', async () => {
+  await runPrepareCallEffortCase({
+    id: 's-effort-low',
+    efforts: [{ id: 'low' }, { id: 'high' }],
+    configure: (controls, info) => ({ ...controls, reasoningEffort: info.reasoning.efforts[0].id }),
+    expectedEffort: 'low',
+    expectedMaxTokens: host.__test.capFor('compose', 'low'),
+  })
+})
+
+await checkAsync('prepareCall unknown effort id logs as-is and uses default budget factor', async () => {
+  await runPrepareCallEffortCase({
+    id: 's-effort-unk',
+    efforts: [{ id: 'minimal' }],
+    configure: (controls, info) => ({ ...controls, reasoningEffort: info.reasoning.efforts[0].id }),
+    expectedEffort: 'minimal',
+    expectedMaxTokens: 384,
+  })
+})
+
+await checkAsync('prepareCall without reasoning effort logs null and uses default budget factor', async () => {
+  await runPrepareCallEffortCase({
+    id: 's-effort-none',
+    efforts: null,
+    configure: (controls) => ({ ...controls }),
+    expectedEffort: null,
+    expectedMaxTokens: 384,
+  })
+})
+
 check('recent tool calls and outcomes enter the prediction prompt', () => {
   const { recentToolActivity, buildShortDraftPrompt } = host.__test
   const session = { deriveMessages: () => [
