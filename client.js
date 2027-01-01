@@ -30,7 +30,7 @@ window.__ModuleLoader__.load({
 
     const NS = 'composer-quill'
     const BUILD = '0.1.0'
-    const CLIENT_REVISION = '03537482ea5e'
+    const CLIENT_REVISION = '5d684ceb79bd'
     const ROUTE = '/composer-quill/predict'
     const BEACON = '/composer-quill/beacon'
     /** The browser's own language, used when the Host has no style profile. */
@@ -782,10 +782,17 @@ const COVERED_DEBOUNCE_MS = 1200
       return body !== null && typeof body === 'object' ? body : null
     }
 
-    /** The user's own past messages for this Session (no model call). */
-    async function fetchHistory(sessionId, signal) {
+    /** The user's own past messages and active task-card route scope (no model call). */
+    async function fetchHistoryResult(sessionId, signal) {
       const body = await callRoute('/composer-quill/history', { sessionId }, signal)
-      return Array.isArray(body?.items) ? body.items : []
+      return {
+        items: Array.isArray(body?.items) ? body.items : [],
+        routeScope: typeof body?.routeScope === 'string' ? body.routeScope : '',
+      }
+    }
+
+    async function fetchHistory(sessionId, signal) {
+      return (await fetchHistoryResult(sessionId, signal)).items
     }
 
     async function callRoute(path, payload, signal) {
@@ -1996,14 +2003,76 @@ const COVERED_DEBOUNCE_MS = 1200
      * computed in. Bumping the epoch on every finished turn means nothing survives
      * a turn, so an answer about an older topic can never come back.
      */
+    const ROUTE_SCOPE_KEY = 'dsh.composer-quill.route-scopes'
+    let routeScopeRaw = null
+    let routeScopeMemo = {}
+
+    function normalizeRouteScope(value) {
+      if (typeof value !== 'string') return ''
+      const trimmed = value.trim()
+      return trimmed !== '' && trimmed.length <= 160 ? trimmed : ''
+    }
+
+    function readRouteScopes() {
+      try {
+        const raw = window.localStorage.getItem(ROUTE_SCOPE_KEY)
+        if (raw === routeScopeRaw) return routeScopeMemo
+        routeScopeRaw = raw
+        if (raw === null || raw === '') {
+          routeScopeMemo = {}
+          return routeScopeMemo
+        }
+        const parsed = JSON.parse(raw)
+        routeScopeMemo = parsed !== null && typeof parsed === 'object' ? parsed : {}
+        return routeScopeMemo
+      } catch {
+        routeScopeRaw = null
+        routeScopeMemo = {}
+        return routeScopeMemo
+      }
+    }
+
+    function writeRouteScopes(map) {
+      const keys = Object.keys(map)
+      if (keys.length > SUGGEST_MAX) {
+        keys.slice(0, keys.length - SUGGEST_MAX).forEach((stale) => { delete map[stale] })
+      }
+      try {
+        const raw = JSON.stringify(map)
+        window.localStorage.setItem(ROUTE_SCOPE_KEY, raw)
+        routeScopeRaw = raw
+        routeScopeMemo = map
+      } catch {
+        // Best-effort.
+      }
+    }
+
+    function getRouteScope(sessionId) {
+      if (sessionId === null || sessionId === undefined || sessionId === '') return ''
+      return normalizeRouteScope(readRouteScopes()[sessionId])
+    }
+
+    /** Record the host-resolved model/effort scope; clear cached suggestions on change. */
+    function setRouteScope(sessionId, routeScope) {
+      if (sessionId === null || sessionId === undefined || sessionId === '') return false
+      const next = normalizeRouteScope(routeScope)
+      const map = readRouteScopes()
+      const previous = normalizeRouteScope(map[sessionId])
+      if (previous === next) return false
+      if (next === '') delete map[sessionId]
+      else map[sessionId] = next
+      writeRouteScopes(map)
+      clearSessionSuggestions(sessionId)
+      return true
+    }
+
     /**
-     * Everything outside the conversation that changes what a suggestion means.
-     * Model and thinking effort are no longer plugin settings — the Host resolves
-     * the route from the DSH task itself — so language is the only browser-side
-     * scope left.
+     * Everything outside the conversation that changes what a suggestion means:
+     * browser language plus the host-resolved auxiliary-model route/effort scope.
      */
-    function configScope(config = currentConfig()) {
-      return `${config.language}`
+    function configScope(config = currentConfig(), routeScope = '') {
+      const route = normalizeRouteScope(routeScope)
+      return route === '' ? `${config.language}` : `${config.language}|${route}`
     }
 
     /**
@@ -2028,11 +2097,11 @@ const COVERED_DEBOUNCE_MS = 1200
       return `restored-v2-${nonce}-${seq}`
     }
 
-    function suggestionKey(sessionId, kind, draft, epoch = 0, attachmentKey = '') {
-      return `${sessionId ?? ''}|${kind}|#${draftHash(draft)}|${epoch}|${configScope()}|attachments=${attachmentKey}`
+    function suggestionKey(sessionId, kind, draft, epoch = 0, attachmentKey = '', routeScope = getRouteScope(sessionId)) {
+      return `${sessionId ?? ''}|${kind}|#${draftHash(draft)}|${epoch}|${configScope(currentConfig(), routeScope)}|attachments=${attachmentKey}`
     }
 
-    function saveSuggestion(sessionId, kind, draft, items, version = '', mode = '', attachmentKey = '') {
+    function saveSuggestion(sessionId, kind, draft, items, version = '', mode = '', attachmentKey = '', routeScope = getRouteScope(sessionId)) {
       if (sessionId === null || !Array.isArray(items) || items.length === 0) return
       const map = readSuggestions()
       const base = draft.trimEnd()
@@ -2040,12 +2109,12 @@ const COVERED_DEBOUNCE_MS = 1200
       // A rewrite can contain essentially the entire original draft. Keep it
       // in the mounted store only. Legacy append callers may pass just a tail.
       if (kind === 'compose' && (mode === 'full' || (!suffix && mode !== 'append'))) {
-        delete map[suggestionKey(sessionId, kind, draft, syncEpoch(sessionId), attachmentKey)]
+        delete map[suggestionKey(sessionId, kind, draft, syncEpoch(sessionId), attachmentKey, routeScope)]
         writeSuggestions(map)
         return
       }
-      delete map[suggestionKey(sessionId, `none-${kind}`, draft, syncEpoch(sessionId), attachmentKey)]
-      map[suggestionKey(sessionId, kind, draft, syncEpoch(sessionId), attachmentKey)] = {
+      delete map[suggestionKey(sessionId, `none-${kind}`, draft, syncEpoch(sessionId), attachmentKey, routeScope)]
+      map[suggestionKey(sessionId, kind, draft, syncEpoch(sessionId), attachmentKey, routeScope)] = {
         format: 2,
         suffix,
         items: suffix ? items.map(item => item.slice(base.length)) : items,
@@ -2055,7 +2124,7 @@ const COVERED_DEBOUNCE_MS = 1200
         // derives it anyway, but storing it keeps the record self-describing.
         mode: mode === 'append' || mode === 'full' ? mode : '',
         build: BUILD_TAG,
-        scope: configScope(),
+        scope: configScope(currentConfig(), routeScope),
       }
       writeSuggestions(map)
     }
@@ -2065,11 +2134,11 @@ const COVERED_DEBOUNCE_MS = 1200
      * the record is kept under the current turn so the next turn can still be
      * asked afresh, and a real answer clears it again (see saveSuggestion).
      */
-    function markNoSuggestion(sessionId, kind, draft, attachmentKey = '') {
+    function markNoSuggestion(sessionId, kind, draft, attachmentKey = '', routeScope = getRouteScope(sessionId)) {
       if (sessionId === null) return
       const map = readSuggestions()
-      delete map[suggestionKey(sessionId, kind, draft, syncEpoch(sessionId), attachmentKey)]
-      map[suggestionKey(sessionId, `none-${kind}`, draft, syncEpoch(sessionId), attachmentKey)] = {
+      delete map[suggestionKey(sessionId, kind, draft, syncEpoch(sessionId), attachmentKey, routeScope)]
+      map[suggestionKey(sessionId, `none-${kind}`, draft, syncEpoch(sessionId), attachmentKey, routeScope)] = {
         format: 2,
         items: [],
         at: Date.now(),
@@ -2080,16 +2149,16 @@ const COVERED_DEBOUNCE_MS = 1200
       writeSuggestions(map)
     }
 
-    function saidNothing(sessionId, kind, draft, attachmentKey = '') {
+    function saidNothing(sessionId, kind, draft, attachmentKey = '', routeScope = getRouteScope(sessionId)) {
       if (sessionId === null) return false
       const map = readSuggestions()
-      const entry = map[suggestionKey(sessionId, `none-${kind}`, draft, syncEpoch(sessionId), attachmentKey)]
+      const entry = map[suggestionKey(sessionId, `none-${kind}`, draft, syncEpoch(sessionId), attachmentKey, routeScope)]
       return currentSuggestion(entry, Date.now()) && entry.items.length === 0
     }
 
-    function loadSuggestion(sessionId, kind, draft, attachmentKey = '') {
+    function loadSuggestion(sessionId, kind, draft, attachmentKey = '', routeScope = getRouteScope(sessionId)) {
       if (sessionId === null) return null
-      const entry = readSuggestions()[suggestionKey(sessionId, kind, draft, syncEpoch(sessionId), attachmentKey)]
+      const entry = readSuggestions()[suggestionKey(sessionId, kind, draft, syncEpoch(sessionId), attachmentKey, routeScope)]
       if (!currentSuggestion(entry, Date.now())) return null
       // The key already carries the Session and the turn counter, so "the
       // conversation has not advanced" is decided there. Comparing the raw message
@@ -3752,7 +3821,7 @@ const COVERED_DEBOUNCE_MS = 1200
      * the Host has not loaded yet answers 409, so the read retries quietly.
      */
     function useComposerHistory(sessionId) {
-      const [history, setHistory] = React.useState({ sessionId: null, items: [] })
+      const [history, setHistory] = React.useState({ sessionId: null, items: [], routeScope: '' })
       const historyRef = React.useRef(history)
       historyRef.current = history
       // Bumped when a turn finishes, so the history matrix picks up new messages.
@@ -3764,10 +3833,11 @@ const COVERED_DEBOUNCE_MS = 1200
         let attempt = 0
         let retry = null
         const load = () => {
-          fetchHistory(sessionId, controller.signal)
-            .then((items) => {
+          fetchHistoryResult(sessionId, controller.signal)
+            .then(({ items, routeScope }) => {
               if (cancelled) return
-              setHistory({ sessionId, items })
+              if (routeScope !== '') setRouteScope(sessionId, routeScope)
+              setHistory({ sessionId, items, routeScope })
             })
             .catch((error) => {
               if (cancelled || controller.signal.aborted) return
@@ -4201,7 +4271,9 @@ const COVERED_DEBOUNCE_MS = 1200
       const stillCurrent = (live, epoch) => {
         const now = latest.current
         return now.sessionId === live.sessionId && now.attachmentKey === live.attachmentKey &&
-          now.scope === live.scope && now.locked !== true && configScope() === live.scope && syncEpoch(live.sessionId) === epoch
+          now.scope === live.scope && now.locked !== true &&
+          configScope(currentConfig(), getRouteScope(live.sessionId)) === live.scope &&
+          syncEpoch(live.sessionId) === epoch
       }
       const composeStream = React.useCallback((live, draftNow) => {
           lastRequested.current = requestSignature(draftNow, live.attachmentKey)
@@ -4272,8 +4344,10 @@ const COVERED_DEBOUNCE_MS = 1200
               // only the JSON fallback would ever be reused.
               const settled = ghost.getSnapshot()
               if (settled.request === request && settled.kind === 'compose' && settled.items.length > 0) {
+                const nextScope = typeof data?.routeScope === 'string' && data.routeScope !== '' ? data.routeScope : getRouteScope(live.sessionId)
+                if (typeof data?.routeScope === 'string' && data.routeScope !== '') setRouteScope(live.sessionId, data.routeScope)
                 const settledDraft = settled.request !== null && settled.request !== undefined ? settled.request.draft : ''
-                saveSuggestion(settled.sessionId, 'compose', settledDraft, settled.items, `${historyRef.current.items.length}`, finalMode, live.attachmentKey)
+                saveSuggestion(settled.sessionId, 'compose', settledDraft, settled.items, `${historyRef.current.items.length}`, finalMode, live.attachmentKey, nextScope)
               }
             },
             error: (data) => {
@@ -4286,7 +4360,9 @@ const COVERED_DEBOUNCE_MS = 1200
               if (!current() || ghost.getSnapshot().request !== request) return
               ghost.noteSuggestionId(body?.id, draftNow, body?.text)
               ghost.settle(request, active, 'compose', items)
-              saveSuggestion(live.sessionId, 'compose', draftNow, items, `${historyRef.current.items.length}`, typeof body?.mode === 'string' ? body.mode : '', live.attachmentKey)
+              const nextScope = typeof body?.routeScope === 'string' && body.routeScope !== '' ? body.routeScope : getRouteScope(live.sessionId)
+              if (typeof body?.routeScope === 'string' && body.routeScope !== '') setRouteScope(live.sessionId, body.routeScope)
+              saveSuggestion(live.sessionId, 'compose', draftNow, items, `${historyRef.current.items.length}`, typeof body?.mode === 'string' ? body.mode : '', live.attachmentKey, nextScope)
             },
           }).catch((error) => {
             if (active.signal.aborted) return
@@ -4331,14 +4407,16 @@ const COVERED_DEBOUNCE_MS = 1200
               : rebaseItems(typeof body?.text === 'string' && body.text !== '' ? [body.text] : [], draftNow)
             // "Nothing to suggest" is an answer too: a stored line from an older
             // turn must not outlive it, or the next mount would hand it back.
+            const nextScope = typeof body?.routeScope === 'string' && body.routeScope !== '' ? body.routeScope : getRouteScope(live.sessionId)
+            if (typeof body?.routeScope === 'string' && body.routeScope !== '') setRouteScope(live.sessionId, body.routeScope)
             if (mode === 'next' && items.length === 0) {
               // Remember that this question has no answer: the next mount must not
               // resurrect an older line from storage.
-              markNoSuggestion(live.sessionId, kind, draftNow, live.attachmentKey)
+              markNoSuggestion(live.sessionId, kind, draftNow, live.attachmentKey, nextScope)
             }
             ghost.noteSuggestionId(body?.id, live.draft, body?.text)
             ghost.settle(request, active, kind, items)
-            saveSuggestion(live.sessionId, kind, draftNow, items, `${historyRef.current.items.length}`, kind === 'next' ? 'full' : '', live.attachmentKey)
+            saveSuggestion(live.sessionId, kind, draftNow, items, `${historyRef.current.items.length}`, kind === 'next' ? 'full' : '', live.attachmentKey, nextScope)
           }, (error) => {
             if (active.signal.aborted) return
             if (error?.status === 409) {
@@ -4380,7 +4458,7 @@ const COVERED_DEBOUNCE_MS = 1200
           // The host can report a new draft one render behind its editor.
           // Recheck at dispatch, including retries and the undo timer.
           const config = currentConfig()
-          if (configScope(config) !== live.scope || (!explicit && config.mode === 'manual')) return
+          if (configScope(config, getRouteScope(live.sessionId)) !== live.scope || (!explicit && config.mode === 'manual')) return
           const editor = composerForDock(live.sessionId)
           const actual = editor ? domDraft(editor) : live.draft
           if (mode === 'compose' ? actual !== claimDraft : actual.trim() !== '') return
@@ -4857,8 +4935,10 @@ const COVERED_DEBOUNCE_MS = 1200
         if (attachments.key(attachments.describe(input), attachmentTotal) !== attachmentKey) refreshUploads()
         return stop
       }, [attachments, hasAttachments, attachmentKey])
-      const scope = configScope(settings)
-      latest.current = { scope, sessionId, running, phase, locked, enabled, nextEnabled, composeEnabled, draft, draftEmpty, attachments: attached, attachmentTotal, attachmentKey, capture: settings.capture === true, debounceMs: settings.debounceMs, timeoutMs: settings.timeoutMs, manual: settings.mode === 'manual' }
+      const { history, historyRef, bumpHistoryEpoch } = useComposerHistory(sessionId)
+      const activeRouteScope = history.sessionId === sessionId && history.routeScope !== '' ? history.routeScope : getRouteScope(sessionId)
+      const scope = configScope(settings, activeRouteScope)
+      latest.current = { scope, routeScope: activeRouteScope, sessionId, running, phase, locked, enabled, nextEnabled, composeEnabled, draft, draftEmpty, attachments: attached, attachmentTotal, attachmentKey, capture: settings.capture === true, debounceMs: settings.debounceMs, timeoutMs: settings.timeoutMs, manual: settings.mode === 'manual' }
       const layer = React.useRef(null)
       if (layer.current === null) layer.current = createGhostLayer(sessionId ?? '', props.placeholder)
       const ghostLayer = layer.current
@@ -4935,7 +5015,6 @@ const COVERED_DEBOUNCE_MS = 1200
           window.removeEventListener('resize', reportShown)
         }
       }, [reportShown])
-      const { history, historyRef, bumpHistoryEpoch } = useComposerHistory(sessionId)
       // The ignore limit is a preference; the streak is the store's own count.
       const ignoreLimit = settings.ignoreLimit ?? 1
       React.useEffect(() => {
@@ -6407,6 +6486,6 @@ const COVERED_DEBOUNCE_MS = 1200
     }
 
     report('module', { detail: String((window.location && window.location.pathname) || '') })
-    return { inject, apply, __test: { zh, en, labelLine, typingCadence, requestDelay, attachmentPort, inputMenuPort, nativeMenuOwnsKey, submissionLocked, requestSignature, signatureAttachmentKey, nextAskForAttachments, nextVisible, ownsCompose, composeVisible, composerForDock, token, report, beaconTally, closeOnEscape, undoStillValid, boundedNumber, historyRetryDelay, learningMatches, layerStats, pickEditor, formatTokens, formatCost, isAcceptKey, restoredSuggestionId, claimBlocksRetrigger, statusChipKind, gateFor, createGhostStore, createGhostLayer, dockReducer, createDockBooking, describeAnnouncement, usableItems, followRemainder, bestHistoryMatch, normalizeConfig, saveSuggestion, loadSuggestion, readSuggestions, clearSessionSuggestions, markNoSuggestion, saidNothing, streamRoute, featuresOf, rankByLearning, recordOutcome, learningSummary, proposalIsStale, inFlightCovers, transcriptVersion, epochOf, bumpEpoch, syncEpoch, DEFAULT_KEYS, DEFAULT_CONFIG, normalizeKeys, normalizeHotkey, parseHotkey, hotkeyFromEvent, eventMatchesHotkey, isSafeHotkey, manualAsk } }
+    return { inject, apply, __test: { zh, en, labelLine, typingCadence, requestDelay, attachmentPort, inputMenuPort, nativeMenuOwnsKey, submissionLocked, requestSignature, signatureAttachmentKey, nextAskForAttachments, nextVisible, ownsCompose, composeVisible, composerForDock, token, report, beaconTally, closeOnEscape, undoStillValid, boundedNumber, historyRetryDelay, learningMatches, layerStats, pickEditor, formatTokens, formatCost, isAcceptKey, restoredSuggestionId, claimBlocksRetrigger, statusChipKind, gateFor, createGhostStore, createGhostLayer, dockReducer, createDockBooking, describeAnnouncement, usableItems, followRemainder, bestHistoryMatch, normalizeConfig, configScope, suggestionKey, getRouteScope, setRouteScope, saveSuggestion, loadSuggestion, readSuggestions, clearSessionSuggestions, markNoSuggestion, saidNothing, streamRoute, featuresOf, rankByLearning, recordOutcome, learningSummary, proposalIsStale, inFlightCovers, transcriptVersion, epochOf, bumpEpoch, syncEpoch, DEFAULT_KEYS, DEFAULT_CONFIG, normalizeKeys, normalizeHotkey, parseHotkey, hotkeyFromEvent, eventMatchesHotkey, isSafeHotkey, manualAsk } }
   },
 })

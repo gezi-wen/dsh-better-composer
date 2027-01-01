@@ -179,14 +179,76 @@
      * computed in. Bumping the epoch on every finished turn means nothing survives
      * a turn, so an answer about an older topic can never come back.
      */
+    const ROUTE_SCOPE_KEY = 'dsh.composer-quill.route-scopes'
+    let routeScopeRaw = null
+    let routeScopeMemo = {}
+
+    function normalizeRouteScope(value) {
+      if (typeof value !== 'string') return ''
+      const trimmed = value.trim()
+      return trimmed !== '' && trimmed.length <= 160 ? trimmed : ''
+    }
+
+    function readRouteScopes() {
+      try {
+        const raw = window.localStorage.getItem(ROUTE_SCOPE_KEY)
+        if (raw === routeScopeRaw) return routeScopeMemo
+        routeScopeRaw = raw
+        if (raw === null || raw === '') {
+          routeScopeMemo = {}
+          return routeScopeMemo
+        }
+        const parsed = JSON.parse(raw)
+        routeScopeMemo = parsed !== null && typeof parsed === 'object' ? parsed : {}
+        return routeScopeMemo
+      } catch {
+        routeScopeRaw = null
+        routeScopeMemo = {}
+        return routeScopeMemo
+      }
+    }
+
+    function writeRouteScopes(map) {
+      const keys = Object.keys(map)
+      if (keys.length > SUGGEST_MAX) {
+        keys.slice(0, keys.length - SUGGEST_MAX).forEach((stale) => { delete map[stale] })
+      }
+      try {
+        const raw = JSON.stringify(map)
+        window.localStorage.setItem(ROUTE_SCOPE_KEY, raw)
+        routeScopeRaw = raw
+        routeScopeMemo = map
+      } catch {
+        // Best-effort.
+      }
+    }
+
+    function getRouteScope(sessionId) {
+      if (sessionId === null || sessionId === undefined || sessionId === '') return ''
+      return normalizeRouteScope(readRouteScopes()[sessionId])
+    }
+
+    /** Record the host-resolved model/effort scope; clear cached suggestions on change. */
+    function setRouteScope(sessionId, routeScope) {
+      if (sessionId === null || sessionId === undefined || sessionId === '') return false
+      const next = normalizeRouteScope(routeScope)
+      const map = readRouteScopes()
+      const previous = normalizeRouteScope(map[sessionId])
+      if (previous === next) return false
+      if (next === '') delete map[sessionId]
+      else map[sessionId] = next
+      writeRouteScopes(map)
+      clearSessionSuggestions(sessionId)
+      return true
+    }
+
     /**
-     * Everything outside the conversation that changes what a suggestion means.
-     * Model and thinking effort are no longer plugin settings — the Host resolves
-     * the route from the DSH task itself — so language is the only browser-side
-     * scope left.
+     * Everything outside the conversation that changes what a suggestion means:
+     * browser language plus the host-resolved auxiliary-model route/effort scope.
      */
-    function configScope(config = currentConfig()) {
-      return `${config.language}`
+    function configScope(config = currentConfig(), routeScope = '') {
+      const route = normalizeRouteScope(routeScope)
+      return route === '' ? `${config.language}` : `${config.language}|${route}`
     }
 
     /**
@@ -211,11 +273,11 @@
       return `restored-v2-${nonce}-${seq}`
     }
 
-    function suggestionKey(sessionId, kind, draft, epoch = 0, attachmentKey = '') {
-      return `${sessionId ?? ''}|${kind}|#${draftHash(draft)}|${epoch}|${configScope()}|attachments=${attachmentKey}`
+    function suggestionKey(sessionId, kind, draft, epoch = 0, attachmentKey = '', routeScope = getRouteScope(sessionId)) {
+      return `${sessionId ?? ''}|${kind}|#${draftHash(draft)}|${epoch}|${configScope(currentConfig(), routeScope)}|attachments=${attachmentKey}`
     }
 
-    function saveSuggestion(sessionId, kind, draft, items, version = '', mode = '', attachmentKey = '') {
+    function saveSuggestion(sessionId, kind, draft, items, version = '', mode = '', attachmentKey = '', routeScope = getRouteScope(sessionId)) {
       if (sessionId === null || !Array.isArray(items) || items.length === 0) return
       const map = readSuggestions()
       const base = draft.trimEnd()
@@ -223,12 +285,12 @@
       // A rewrite can contain essentially the entire original draft. Keep it
       // in the mounted store only. Legacy append callers may pass just a tail.
       if (kind === 'compose' && (mode === 'full' || (!suffix && mode !== 'append'))) {
-        delete map[suggestionKey(sessionId, kind, draft, syncEpoch(sessionId), attachmentKey)]
+        delete map[suggestionKey(sessionId, kind, draft, syncEpoch(sessionId), attachmentKey, routeScope)]
         writeSuggestions(map)
         return
       }
-      delete map[suggestionKey(sessionId, `none-${kind}`, draft, syncEpoch(sessionId), attachmentKey)]
-      map[suggestionKey(sessionId, kind, draft, syncEpoch(sessionId), attachmentKey)] = {
+      delete map[suggestionKey(sessionId, `none-${kind}`, draft, syncEpoch(sessionId), attachmentKey, routeScope)]
+      map[suggestionKey(sessionId, kind, draft, syncEpoch(sessionId), attachmentKey, routeScope)] = {
         format: 2,
         suffix,
         items: suffix ? items.map(item => item.slice(base.length)) : items,
@@ -238,7 +300,7 @@
         // derives it anyway, but storing it keeps the record self-describing.
         mode: mode === 'append' || mode === 'full' ? mode : '',
         build: BUILD_TAG,
-        scope: configScope(),
+        scope: configScope(currentConfig(), routeScope),
       }
       writeSuggestions(map)
     }
@@ -248,11 +310,11 @@
      * the record is kept under the current turn so the next turn can still be
      * asked afresh, and a real answer clears it again (see saveSuggestion).
      */
-    function markNoSuggestion(sessionId, kind, draft, attachmentKey = '') {
+    function markNoSuggestion(sessionId, kind, draft, attachmentKey = '', routeScope = getRouteScope(sessionId)) {
       if (sessionId === null) return
       const map = readSuggestions()
-      delete map[suggestionKey(sessionId, kind, draft, syncEpoch(sessionId), attachmentKey)]
-      map[suggestionKey(sessionId, `none-${kind}`, draft, syncEpoch(sessionId), attachmentKey)] = {
+      delete map[suggestionKey(sessionId, kind, draft, syncEpoch(sessionId), attachmentKey, routeScope)]
+      map[suggestionKey(sessionId, `none-${kind}`, draft, syncEpoch(sessionId), attachmentKey, routeScope)] = {
         format: 2,
         items: [],
         at: Date.now(),
@@ -263,16 +325,16 @@
       writeSuggestions(map)
     }
 
-    function saidNothing(sessionId, kind, draft, attachmentKey = '') {
+    function saidNothing(sessionId, kind, draft, attachmentKey = '', routeScope = getRouteScope(sessionId)) {
       if (sessionId === null) return false
       const map = readSuggestions()
-      const entry = map[suggestionKey(sessionId, `none-${kind}`, draft, syncEpoch(sessionId), attachmentKey)]
+      const entry = map[suggestionKey(sessionId, `none-${kind}`, draft, syncEpoch(sessionId), attachmentKey, routeScope)]
       return currentSuggestion(entry, Date.now()) && entry.items.length === 0
     }
 
-    function loadSuggestion(sessionId, kind, draft, attachmentKey = '') {
+    function loadSuggestion(sessionId, kind, draft, attachmentKey = '', routeScope = getRouteScope(sessionId)) {
       if (sessionId === null) return null
-      const entry = readSuggestions()[suggestionKey(sessionId, kind, draft, syncEpoch(sessionId), attachmentKey)]
+      const entry = readSuggestions()[suggestionKey(sessionId, kind, draft, syncEpoch(sessionId), attachmentKey, routeScope)]
       if (!currentSuggestion(entry, Date.now())) return null
       // The key already carries the Session and the turn counter, so "the
       // conversation has not advanced" is decided there. Comparing the raw message

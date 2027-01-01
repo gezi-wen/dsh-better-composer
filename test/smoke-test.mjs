@@ -8521,6 +8521,122 @@ await checkAsync('prepareCall without reasoning effort logs null and uses defaul
   })
 })
 
+check('browser suggestionKey isolates cached entries by routeScope (model and effort)', () => {
+  const { suggestionKey, saveSuggestion, loadSuggestion, setRouteScope, clearSessionSuggestions } = moduleExports.__test
+  const sid = 's-route-iso'
+  try {
+    setRouteScope(sid, 'prov-a/model-1|off')
+    saveSuggestion(sid, 'next', '', ['来自模型 A 的建议'], '1', 'full', '', 'prov-a/model-1|off')
+    const keyA = suggestionKey(sid, 'next', '', 0, '', 'prov-a/model-1|off')
+    const keyB = suggestionKey(sid, 'next', '', 0, '', 'prov-b/model-2|low')
+    const keyC = suggestionKey(sid, 'next', '', 0, '', 'prov-a/model-1|high')
+    assert.notEqual(keyA, keyB)
+    assert.notEqual(keyA, keyC)
+    assert.deepEqual(loadSuggestion(sid, 'next', '', '', 'prov-a/model-1|off'), ['来自模型 A 的建议'])
+    assert.equal(loadSuggestion(sid, 'next', '', '', 'prov-b/model-2|low'), null)
+    assert.equal(loadSuggestion(sid, 'next', '', '', 'prov-a/model-1|high'), null)
+  } finally {
+    setRouteScope(sid, '')
+    clearSessionSuggestions(sid)
+  }
+})
+
+check('setRouteScope clears cached suggestions on route change and preserves on no-op', () => {
+  const { saveSuggestion, loadSuggestion, getRouteScope, setRouteScope, clearSessionSuggestions } = moduleExports.__test
+  const sid = 's-route-clear'
+  try {
+    assert.equal(setRouteScope(sid, 'prov-a/model-1|low'), true)
+    assert.equal(getRouteScope(sid), 'prov-a/model-1|low')
+    saveSuggestion(sid, 'next', '', ['旧模型建议'], '1', 'full', '')
+    assert.deepEqual(loadSuggestion(sid, 'next', '', ''), ['旧模型建议'])
+    assert.equal(setRouteScope(sid, 'prov-a/model-1|low'), false, 'same routeScope is a no-op')
+    assert.deepEqual(loadSuggestion(sid, 'next', '', ''), ['旧模型建议'], 'no-op keeps cache')
+    assert.equal(setRouteScope(sid, 'prov-a/model-1|high'), true, 'effort change triggers clear')
+    assert.equal(getRouteScope(sid), 'prov-a/model-1|high')
+    assert.equal(loadSuggestion(sid, 'next', '', ''), null, 'old suggestions are purged on switch')
+  } finally {
+    setRouteScope(sid, '')
+    clearSessionSuggestions(sid)
+  }
+})
+
+await checkAsync('history route reports task-card routeScope and degrades cleanly without auxiliaryModel', async () => {
+  const callHistory = async ({ withAux }) => {
+    let historyHandler = null
+    const tasks = new Map()
+    const service = withAux ? {
+      tasks, preferences: new Map(), checkDeclaration() {},
+      register(descriptor) {
+        const owners = tasks.get(descriptor.id) ?? []
+        owners.push(descriptor)
+        tasks.set(descriptor.id, owners)
+        return () => {}
+      },
+      async select() {
+        return {
+          route: { provider: 'card-provider', model: 'card-model' },
+          requestedEffort: 'low',
+          configure: (c) => c,
+        }
+      },
+    } : undefined
+    const session = {
+      id: 's-hist-scope',
+      snapshotEvents: () => [{ type: 'user/message', data: { content: [{ type: 'text', text: '历史消息' }] } }],
+      requestHeader: () => ({ config: { provider: 'primary-p', model: 'primary-m' } }),
+    }
+    const ctx = {
+      fiber: { entry: { options: { id: 'better-composer' } } },
+      get: (name) => (name === 'auxiliaryModel' ? service : undefined),
+      logger: { warn() {} },
+      effect(fn) { fn(); return () => {} },
+      on() {},
+      agents: { get: () => ({ session }) },
+      inject(deps, setup) {
+        if (withAux && deps.includes('auxiliaryModel')) {
+          setup({ effect: (run) => { run(); return () => {} }, auxiliaryModel: service })
+        } else if (deps.includes('webServer')) {
+          setup({
+            effect: (run) => { run(); return () => {} },
+            on() {},
+            webServer: {
+              register: (route) => {
+                if (route.path === '/composer-quill/history') historyHandler = route.handler
+                return () => {}
+              },
+            },
+          })
+        }
+      },
+    }
+    host.apply(ctx)
+    assert.ok(historyHandler)
+    const token = process.__dshComposerQuillToken
+    return await new Promise((resolve) => {
+      const req = Object.assign(new EventEmitter(), {
+        method: 'POST',
+        socket: { remoteAddress: '127.0.0.1' },
+        headers: { 'content-type': 'application/json', 'x-composer-quill-token': token },
+      })
+      const res = Object.assign(new EventEmitter(), {
+        statusCode: 0, headers: {}, writableEnded: false, destroyed: false,
+        setHeader(name, value) { this.headers[name] = value },
+        end(payload) { this.writableEnded = true; resolve({ status: this.statusCode, body: JSON.parse(String(payload)) }) },
+      })
+      historyHandler(req, res)
+      req.emit('data', Buffer.from(JSON.stringify({ sessionId: 's-hist-scope' })))
+      req.emit('end')
+    })
+  }
+  const withCard = await callHistory({ withAux: true })
+  assert.equal(withCard.status, 200)
+  assert.equal(withCard.body.routeScope, 'card-provider/card-model|low')
+  assert.equal(withCard.body.items[0]?.text, '历史消息')
+  const withoutCard = await callHistory({ withAux: false })
+  assert.equal(withoutCard.status, 200)
+  assert.equal(withoutCard.body.routeScope, 'primary-p/primary-m|')
+})
+
 check('recent tool calls and outcomes enter the prediction prompt', () => {
   const { recentToolActivity, buildShortDraftPrompt } = host.__test
   const session = { deriveMessages: () => [

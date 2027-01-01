@@ -756,10 +756,17 @@ const COVERED_DEBOUNCE_MS = 1200
       return body !== null && typeof body === 'object' ? body : null
     }
 
-    /** The user's own past messages for this Session (no model call). */
-    async function fetchHistory(sessionId, signal) {
+    /** The user's own past messages and active task-card route scope (no model call). */
+    async function fetchHistoryResult(sessionId, signal) {
       const body = await callRoute('/composer-quill/history', { sessionId }, signal)
-      return Array.isArray(body?.items) ? body.items : []
+      return {
+        items: Array.isArray(body?.items) ? body.items : [],
+        routeScope: typeof body?.routeScope === 'string' ? body.routeScope : '',
+      }
+    }
+
+    async function fetchHistory(sessionId, signal) {
+      return (await fetchHistoryResult(sessionId, signal)).items
     }
 
     async function callRoute(path, payload, signal) {

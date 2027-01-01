@@ -100,8 +100,10 @@
         if (attachments.key(attachments.describe(input), attachmentTotal) !== attachmentKey) refreshUploads()
         return stop
       }, [attachments, hasAttachments, attachmentKey])
-      const scope = configScope(settings)
-      latest.current = { scope, sessionId, running, phase, locked, enabled, nextEnabled, composeEnabled, draft, draftEmpty, attachments: attached, attachmentTotal, attachmentKey, capture: settings.capture === true, debounceMs: settings.debounceMs, timeoutMs: settings.timeoutMs, manual: settings.mode === 'manual' }
+      const { history, historyRef, bumpHistoryEpoch } = useComposerHistory(sessionId)
+      const activeRouteScope = history.sessionId === sessionId && history.routeScope !== '' ? history.routeScope : getRouteScope(sessionId)
+      const scope = configScope(settings, activeRouteScope)
+      latest.current = { scope, routeScope: activeRouteScope, sessionId, running, phase, locked, enabled, nextEnabled, composeEnabled, draft, draftEmpty, attachments: attached, attachmentTotal, attachmentKey, capture: settings.capture === true, debounceMs: settings.debounceMs, timeoutMs: settings.timeoutMs, manual: settings.mode === 'manual' }
       const layer = React.useRef(null)
       if (layer.current === null) layer.current = createGhostLayer(sessionId ?? '', props.placeholder)
       const ghostLayer = layer.current
@@ -178,7 +180,6 @@
           window.removeEventListener('resize', reportShown)
         }
       }, [reportShown])
-      const { history, historyRef, bumpHistoryEpoch } = useComposerHistory(sessionId)
       // The ignore limit is a preference; the streak is the store's own count.
       const ignoreLimit = settings.ignoreLimit ?? 1
       React.useEffect(() => {

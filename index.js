@@ -1284,6 +1284,13 @@ function selectionRoute(selection) {
     : { ...selection.route, reasoningEffort: selection.requestedEffort }
 }
 
+/** Browser-safe cache scope string for a resolved model route and optional effort. */
+function routeScopeOf(route, effort = '') {
+  if (route === undefined || route === null) return ''
+  const level = normalizeEffortId(effort) ?? ''
+  return `${route.provider}/${route.model}|${level}`
+}
+
 /** Strip list markers and quoting from one model-proposed line. */
 function cleanLine(raw) {
   if (typeof raw !== 'string') return null
@@ -2739,6 +2746,7 @@ async function composeStream(ctx, { sessionId, draft, locale, forced, epoch = 0,
   let streamMode = 'full'
   let effectiveRoute = null
   let requestedEffort = null
+  let responseRouteScope = ''
   /** Resolved attachment descriptors, so the terminal line can count them. */
   let attached = []
   /** How many the composer held, including the ones past the cap. */
@@ -2785,6 +2793,7 @@ async function composeStream(ctx, { sessionId, draft, locale, forced, epoch = 0,
       }
       payload = { ...payload, text: untouchedPrefix + payload.text }
     }
+    if (event === 'done' && responseRouteScope !== '') payload = { ...payload, routeScope: responseRouteScope }
     raw(event, payload)
   }
   res.statusCode = 200
@@ -2822,6 +2831,7 @@ async function composeStream(ctx, { sessionId, draft, locale, forced, epoch = 0,
     const lookup = lookupPrediction(ctx, options)
     effectiveRoute = lookup.effectiveRoute
     requestedEffort = normalizeEffortId(options.route?.reasoningEffort) ?? null
+    responseRouteScope = routeScopeOf(effectiveRoute, requestedEffort ?? '')
     const { key, hit } = lookup
     if (hit !== undefined) {
       status = 'cached'
@@ -3018,10 +3028,12 @@ async function predict(ctx, { sessionId, draft, mode, locale, forced, epoch = 0,
     route: selectionRoute(selection) ?? override, selection,
     attachments: attached, attachmentTotal: attachmentCount, capture,
   }
-  const { key, hit } = lookupPrediction(ctx, options)
-  if (hit !== undefined) return completeDraftResult(hit, draft, cleanDraft)
+  const { key, hit, effectiveRoute } = lookupPrediction(ctx, options)
+  const routeScope = routeScopeOf(effectiveRoute, options.route?.reasoningEffort ?? '')
+  const withScope = (value) => (routeScope !== '' && value && typeof value === 'object' ? { ...value, routeScope } : value)
+  if (hit !== undefined) return withScope(completeDraftResult(hit, draft, cleanDraft))
   const produce = workSignal => computePrediction(ctx, { ...options, key, signal: workSignal })
-  if (kind === 'next') return (await runNext(key, signal, produce)).result
+  if (kind === 'next') return withScope((await runNext(key, signal, produce)).result)
 
   const metadata = { sessionId, draftChars: cleanDraft.length }
   const { shared, result } = await runCompose(key, signal, produce, metadata)
@@ -3029,7 +3041,7 @@ async function predict(ctx, { sessionId, draft, mode, locale, forced, epoch = 0,
   // A stream producer delivers frames to its own socket, so a JSON waiter
   // restores the settled answer with its own draft window and prefix.
   const answer = shared ? cached(key, cleanDraft) : result
-  return completeDraftResult(answer ?? { kind, text: null, reason: 'unchanged' }, draft, cleanDraft)
+  return withScope(completeDraftResult(answer ?? { kind, text: null, reason: 'unchanged' }, draft, cleanDraft))
 }
 
 async function computePrediction(ctx, options, stream = null) {
@@ -3557,8 +3569,16 @@ async function handleHistory(ctx, token, req, res) {
     const session = agent.session
     const events = eventsOf(session)
     const items = historyOf(events)
+    let selection = null
+    try {
+      selection = await resolveModelSelection(ctx, session, events, controller.signal)
+    } catch {
+      selection = null
+    }
+    const effectiveRoute = selection?.route ?? primaryRouteOf(ctx, session, events)
+    const routeScope = routeScopeOf(effectiveRoute, selection?.requestedEffort ?? '')
     trace('history', { sessionId, items: items.length, events: events.length })
-    respond(res, 200, { items })
+    respond(res, 200, routeScope !== '' ? { items, routeScope } : { items })
   } catch (error) {
     if (error?.[ABORTED] === true) {
       trace('history-cancelled', {})
@@ -3731,7 +3751,7 @@ export function apply(ctx) {
 }
 
 /** Pure helpers exposed for the offline smoke test. */
-export const __test = { controlOf, resolveModelSelection, selectionRoute, normalizeEffortId, installModelSlot: (ctx, slot) => modelSlots.set(ctx, slot), recentToolActivity, COMPOSE_RULES, SHORT_RULES, SENTENCE_RULES, NEXT_RULES, SECRET_PATTERNS, META_PATTERNS, MAX_TOKENS_BY_MODE,
+export const __test = { controlOf, resolveModelSelection, selectionRoute, routeScopeOf, normalizeEffortId, installModelSlot: (ctx, slot) => modelSlots.set(ctx, slot), recentToolActivity, COMPOSE_RULES, SHORT_RULES, SENTENCE_RULES, NEXT_RULES, SECRET_PATTERNS, META_PATTERNS, MAX_TOKENS_BY_MODE,
   EFFORT_BUDGET_FACTOR, REASONING_EFFORTS, CONTEXT_BUDGET, PRICE_TABLE, MAX_BUDGET_TOKENS,
   ASSISTANT_VERB_WORDS, ASSISTANT_VERB_SUFFIXES, ASSISTANT_VERB_DIRECTION, ASSISTANT_ENGLISH_VERBS,
   handleModels, failureOutcome, resetModelsCache, produceCompose, composeStream, predict, cacheEntries, ledgerCandidates, stateDirectory, maxTokensFor, capFor, handleUsage, usageSnapshot, recentSessions, noteAdoption, trimSessions, SESSION_CAPACITY, SESSION_PAYLOAD_LIMIT, noteUsage, resetUsage, forgetLoadedLedger, pruneDays, dayKey, estimateCost, isPeak, emptyUsage, loadUsage, flushUsage, usageLedgerPath, cacheFile, loadCache, rotateLog, LOG_MAX_BYTES, PROBE_SESSION_PREFIX, isProbeSession, buildShortDraftPrompt, sentencePrompt, composePlan, resetEffortRefusals, eventsOf, resolveLanguage, wrongLanguage, latinShareOf, groundedness, MIN_GROUNDEDNESS, RANK_LENGTH_WEIGHT, RANK_OVERLAP_WEIGHT, styleProfile, rankCandidates, looksLikeMeta, repeatsConversation, GREETING_RE, isSkipWord, restatesDraft, repeatedRewrite, rewriteContent, similarityOf, changeKindOf, REWRITE_GUARD_MIN_DRAFT, REWRITE_GUARD_SIMILARITY, REWRITE_GUARD_SWAP_SPAN, REWRITE_GUARD_CLAUSE_ADDED, isPunctuationOnly, scriptOf, sessionDigest, size, shorten, parseCandidates, parseComposed, parseComposeReply, trimEcho, tailOfDraft, clipForPrompt, clampSessionId, MAX_SESSION_ID_CHARS, MAX_DRAFT_CHARS, normalizeAttachments, attachmentStamp, attachmentContent, formatBytes, safeName, fenceFor, addLedgerData, readFileInsight, parseSentence, joinSentence, transcriptOf, rowAt, TRANSCRIPT_STRIDE, historyOf, maskSecrets, cleanLine, authorized, isLoopbackHost, lastAssistantText, assistantVerbs, PLUGIN_BUILD, captureSuggestion, nextSuggestionId, draftFingerprint, cacheKey, composePrompt, languageHint, FRAGMENT_MAX_CHARS, remember, cached, fresh, CACHE_TTL_MS, CACHE_CAPACITY, preflight }

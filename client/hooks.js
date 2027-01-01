@@ -414,7 +414,7 @@
      * the Host has not loaded yet answers 409, so the read retries quietly.
      */
     function useComposerHistory(sessionId) {
-      const [history, setHistory] = React.useState({ sessionId: null, items: [] })
+      const [history, setHistory] = React.useState({ sessionId: null, items: [], routeScope: '' })
       const historyRef = React.useRef(history)
       historyRef.current = history
       // Bumped when a turn finishes, so the history matrix picks up new messages.
@@ -426,10 +426,11 @@
         let attempt = 0
         let retry = null
         const load = () => {
-          fetchHistory(sessionId, controller.signal)
-            .then((items) => {
+          fetchHistoryResult(sessionId, controller.signal)
+            .then(({ items, routeScope }) => {
               if (cancelled) return
-              setHistory({ sessionId, items })
+              if (routeScope !== '') setRouteScope(sessionId, routeScope)
+              setHistory({ sessionId, items, routeScope })
             })
             .catch((error) => {
               if (cancelled || controller.signal.aborted) return
@@ -863,7 +864,9 @@
       const stillCurrent = (live, epoch) => {
         const now = latest.current
         return now.sessionId === live.sessionId && now.attachmentKey === live.attachmentKey &&
-          now.scope === live.scope && now.locked !== true && configScope() === live.scope && syncEpoch(live.sessionId) === epoch
+          now.scope === live.scope && now.locked !== true &&
+          configScope(currentConfig(), getRouteScope(live.sessionId)) === live.scope &&
+          syncEpoch(live.sessionId) === epoch
       }
       const composeStream = React.useCallback((live, draftNow) => {
           lastRequested.current = requestSignature(draftNow, live.attachmentKey)
@@ -934,8 +937,10 @@
               // only the JSON fallback would ever be reused.
               const settled = ghost.getSnapshot()
               if (settled.request === request && settled.kind === 'compose' && settled.items.length > 0) {
+                const nextScope = typeof data?.routeScope === 'string' && data.routeScope !== '' ? data.routeScope : getRouteScope(live.sessionId)
+                if (typeof data?.routeScope === 'string' && data.routeScope !== '') setRouteScope(live.sessionId, data.routeScope)
                 const settledDraft = settled.request !== null && settled.request !== undefined ? settled.request.draft : ''
-                saveSuggestion(settled.sessionId, 'compose', settledDraft, settled.items, `${historyRef.current.items.length}`, finalMode, live.attachmentKey)
+                saveSuggestion(settled.sessionId, 'compose', settledDraft, settled.items, `${historyRef.current.items.length}`, finalMode, live.attachmentKey, nextScope)
               }
             },
             error: (data) => {
@@ -948,7 +953,9 @@
               if (!current() || ghost.getSnapshot().request !== request) return
               ghost.noteSuggestionId(body?.id, draftNow, body?.text)
               ghost.settle(request, active, 'compose', items)
-              saveSuggestion(live.sessionId, 'compose', draftNow, items, `${historyRef.current.items.length}`, typeof body?.mode === 'string' ? body.mode : '', live.attachmentKey)
+              const nextScope = typeof body?.routeScope === 'string' && body.routeScope !== '' ? body.routeScope : getRouteScope(live.sessionId)
+              if (typeof body?.routeScope === 'string' && body.routeScope !== '') setRouteScope(live.sessionId, body.routeScope)
+              saveSuggestion(live.sessionId, 'compose', draftNow, items, `${historyRef.current.items.length}`, typeof body?.mode === 'string' ? body.mode : '', live.attachmentKey, nextScope)
             },
           }).catch((error) => {
             if (active.signal.aborted) return
@@ -993,14 +1000,16 @@
               : rebaseItems(typeof body?.text === 'string' && body.text !== '' ? [body.text] : [], draftNow)
             // "Nothing to suggest" is an answer too: a stored line from an older
             // turn must not outlive it, or the next mount would hand it back.
+            const nextScope = typeof body?.routeScope === 'string' && body.routeScope !== '' ? body.routeScope : getRouteScope(live.sessionId)
+            if (typeof body?.routeScope === 'string' && body.routeScope !== '') setRouteScope(live.sessionId, body.routeScope)
             if (mode === 'next' && items.length === 0) {
               // Remember that this question has no answer: the next mount must not
               // resurrect an older line from storage.
-              markNoSuggestion(live.sessionId, kind, draftNow, live.attachmentKey)
+              markNoSuggestion(live.sessionId, kind, draftNow, live.attachmentKey, nextScope)
             }
             ghost.noteSuggestionId(body?.id, live.draft, body?.text)
             ghost.settle(request, active, kind, items)
-            saveSuggestion(live.sessionId, kind, draftNow, items, `${historyRef.current.items.length}`, kind === 'next' ? 'full' : '', live.attachmentKey)
+            saveSuggestion(live.sessionId, kind, draftNow, items, `${historyRef.current.items.length}`, kind === 'next' ? 'full' : '', live.attachmentKey, nextScope)
           }, (error) => {
             if (active.signal.aborted) return
             if (error?.status === 409) {
@@ -1042,7 +1051,7 @@
           // The host can report a new draft one render behind its editor.
           // Recheck at dispatch, including retries and the undo timer.
           const config = currentConfig()
-          if (configScope(config) !== live.scope || (!explicit && config.mode === 'manual')) return
+          if (configScope(config, getRouteScope(live.sessionId)) !== live.scope || (!explicit && config.mode === 'manual')) return
           const editor = composerForDock(live.sessionId)
           const actual = editor ? domDraft(editor) : live.draft
           if (mode === 'compose' ? actual !== claimDraft : actual.trim() !== '') return

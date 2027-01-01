@@ -35,6 +35,7 @@ declare function callRoute(route: string, body: Record<string, unknown>, signal?
 declare function fetchUsage(sessionId: string, signal?: AbortSignal): Promise<any>
 declare function fetchDiagnostics(): Promise<any>
 declare function fetchHistory(sessionId: string, signal?: AbortSignal): Promise<any>
+declare function fetchHistoryResult(sessionId: string, signal?: AbortSignal): Promise<{ items: any[], routeScope: string }>
 declare function resetUsageTotals(): Promise<any>
 declare function nextVisible(input: any): boolean
 declare function ownsCompose(state: any, sessionId: string | null): boolean
